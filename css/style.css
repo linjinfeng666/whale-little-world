@@ -1,0 +1,615 @@
+/* =========================================================
+   网页小世界 · 鲸鱼小岛 v0.3
+   样式只负责“长什么样”；角色怎么走、什么时候展开、天色怎么变在 js 里。
+   带 --overlay-* / --portrait-* / --sprite-* 的变量由 js/daynight.js 按时间更新。
+   ========================================================= */
+
+:root {
+  --ink: #2b4266;
+  --ink-soft: #5f7a99;
+  --paper: #fffaf0;
+  --coral: #ff9184;
+  --navy: #244572;
+
+  /* 大看板娘展开时的背景：白天暖金，夜里换成月光蓝（默认给的是白天） */
+  --overlay-glow-center: rgba(255, 236, 198, .62);
+  --overlay-glow-mid: rgba(255, 214, 160, .28);
+  --overlay-shade-a: rgba(34, 74, 112, .62);
+  --overlay-shade-b: rgba(22, 52, 88, .78);
+  --portrait-glow-in: rgba(255, 246, 220, .92);
+  --portrait-glow-out: rgba(255, 228, 172, .42);
+
+  /* 小小的大肥鱼：夜里稍微压一点亮度，带一点月光边 */
+  --sprite-bright: 1;
+  --sprite-sat: 1;
+  --sprite-glow: 0;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: #256a97;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------
+   世界
+   --------------------------------------------------------- */
+.world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #7ab6e6 0%, #ffd2a6 62%, #266c99 62%);
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 95% at 50% 45%, rgba(0, 0, 0, 0) 55%, rgba(20, 50, 85, .28) 100%);
+}
+
+/* 左上角小铭牌 */
+.plaque {
+  position: absolute;
+  top: clamp(14px, 2.6vh, 26px);
+  left: clamp(14px, 2.4vw, 32px);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px 9px 14px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, .74);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(20, 50, 85, .16), inset 0 0 0 1px rgba(255, 255, 255, .55);
+  font-size: 14px;
+  letter-spacing: .04em;
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+}
+
+.plaque__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffd0c4, var(--coral));
+  box-shadow: 0 0 0 3px rgba(255, 145, 132, .22);
+}
+
+.plaque__title { font-weight: 700; }
+
+.plaque__sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(43, 66, 102, .25);
+}
+
+.plaque__sub {
+  opacity: .72;
+  font-size: 12.5px;
+}
+
+/* 右上角的“小岛时间”：跟着电脑的钟走，白天是奶白小牌，夜里换成深蓝月光牌 */
+.clock {
+  position: absolute;
+  top: clamp(14px, 2.6vh, 26px);
+  right: clamp(14px, 2.4vw, 32px);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px 9px 12px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, .74);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(20, 50, 85, .16), inset 0 0 0 1px rgba(255, 255, 255, .55);
+  font-size: 14px;
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+  transition: background .8s ease, color .8s ease, box-shadow .8s ease;
+}
+
+.clock.is-night {
+  background: rgba(16, 28, 60, .66);
+  color: #e9efff;
+  box-shadow: 0 6px 22px rgba(3, 8, 26, .42), inset 0 0 0 1px rgba(190, 210, 255, .24);
+}
+
+.clock__icon {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  color: #f2a23f;
+  transition: color .8s ease;
+}
+
+.clock.is-night .clock__icon { color: #d7e2ff; }
+
+.clock__icon svg { display: block; width: 19px; height: 19px; }
+.clock__icon svg.clock__moon { display: none; }
+.clock.is-night .clock__icon svg.clock__sun { display: none; }
+.clock.is-night .clock__icon svg.clock__moon { display: block; }
+
+.clock__time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+}
+
+.clock__sep {
+  width: 1px;
+  height: 12px;
+  background: currentColor;
+  opacity: .25;
+}
+
+.clock__phase {
+  font-size: 12.5px;
+  opacity: .78;
+  letter-spacing: .04em;
+}
+
+/* 飘落的花瓣 */
+.petals {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.petal {
+  position: absolute;
+  top: -5vh;
+  left: var(--x);
+  width: var(--size, 12px);
+  height: calc(var(--size, 12px) * .68);
+  border-radius: 70% 30% 65% 35%;
+  background: linear-gradient(135deg, #fff1f4 0%, #ffd3de 55%, #ffb9cd 100%);
+  opacity: 0;
+  animation: petalFall var(--dur, 20s) linear var(--delay, 0s) infinite;
+  will-change: transform;
+}
+
+@keyframes petalFall {
+  0%   { transform: translate3d(0, -6vh, 0) rotate(0deg); opacity: 0; }
+  8%   { opacity: .9; }
+  80%  { opacity: .8; }
+  100% { transform: translate3d(var(--drift, 80px), 112vh, 0) rotate(680deg); opacity: 0; }
+}
+
+/* ---------------------------------------------------------
+   世界里的氛围小动画
+   --------------------------------------------------------- */
+.cloud--1 { animation: drift 64s ease-in-out infinite alternate; }
+.cloud--2 { animation: drift 84s -22s ease-in-out infinite alternate-reverse; }
+.cloud--3 { animation: drift 74s -40s ease-in-out infinite alternate; }
+
+@keyframes drift {
+  from { transform: translateX(-28px); }
+  to   { transform: translateX(36px); }
+}
+
+.birds { animation: birdsFly 16s ease-in-out infinite alternate; }
+
+@keyframes birdsFly {
+  from { transform: translate(-18px, 4px); }
+  to   { transform: translate(46px, -12px); }
+}
+
+.glints { animation: glintsShimmer 4.6s ease-in-out infinite alternate; }
+
+@keyframes glintsShimmer {
+  from { opacity: .62; }
+  to   { opacity: 1; }
+}
+
+.wave--a { animation: waveShift 9s ease-in-out infinite alternate; }
+.wave--b { animation: waveShift 12s -3s ease-in-out infinite alternate-reverse; }
+.wave--c { animation: waveShift 15s -6s ease-in-out infinite alternate; }
+
+@keyframes waveShift {
+  from { transform: translateX(-46px); }
+  to   { transform: translateX(26px); }
+}
+
+.boat {
+  transform-box: fill-box;
+  transform-origin: 50% 70%;
+  animation: boatBob 4.2s ease-in-out infinite alternate;
+}
+
+@keyframes boatBob {
+  from { transform: translateY(-3px) rotate(-2.4deg); }
+  to   { transform: translateY(4px) rotate(2.4deg); }
+}
+
+.smoke { animation: smokeRise 4.8s ease-out infinite; }
+.smoke--1 { animation-delay: 0s; }
+.smoke--2 { animation-delay: -1.6s; }
+.smoke--3 { animation-delay: -3.2s; }
+
+@keyframes smokeRise {
+  0%   { opacity: .5; transform: translate(0, 0) scale(.7); }
+  100% { opacity: 0; transform: translate(16px, -42px) scale(1.7); }
+}
+
+/* ---------------------------------------------------------
+   世界里的“小小一只”
+   --------------------------------------------------------- */
+.walker {
+  cursor: pointer;
+  outline: none;
+}
+
+.walker .hit { pointer-events: all; }
+
+/* 会动的小女仆（透明底 WebP），由 js/main.js 放进 #walker-mount */
+.walker__sprite {
+  pointer-events: none;
+  filter: brightness(var(--sprite-bright, 1)) saturate(var(--sprite-sat, 1)) drop-shadow(0 0 6px rgba(196, 220, 255, var(--sprite-glow, 0)));
+  transition: filter .25s ease;
+}
+
+.walker:hover .walker__sprite,
+.walker:focus-visible .walker__sprite {
+  filter: brightness(var(--sprite-bright, 1)) saturate(var(--sprite-sat, 1)) drop-shadow(0 0 7px rgba(255, 250, 220, .95));
+}
+
+.hint { transition: opacity .4s ease, visibility .4s ease; }
+.has-met .hint { opacity: 0; visibility: hidden; }
+
+.hint-bob { animation: hintBob 1.5s ease-in-out infinite alternate; }
+
+@keyframes hintBob {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-6px); }
+}
+
+/* ---------------------------------------------------------
+   夜里的星星和萤火虫（位置由 js/daynight.js 铺，明暗随夜色变）
+   --------------------------------------------------------- */
+.star--twinkle {
+  animation: starTwinkle var(--tw, 3.6s) ease-in-out var(--td, 0s) infinite alternate;
+}
+
+@keyframes starTwinkle {
+  from { opacity: .22; }
+  to   { opacity: 1; }
+}
+
+.firefly {
+  animation: fireflyFloat var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+@keyframes fireflyFloat {
+  from { transform: translate(0, 0); opacity: .35; }
+  50%  { opacity: 1; }
+  to   { transform: translate(var(--dx, 10px), var(--dy, -8px)); opacity: .45; }
+}
+
+/* ---------------------------------------------------------
+   点开后的大看板娘
+   --------------------------------------------------------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  opacity: 0;
+  background:
+    radial-gradient(90% 85% at 68% 46%, var(--overlay-glow-center) 0%, var(--overlay-glow-mid) 38%, rgba(40, 84, 122, 0) 68%),
+    linear-gradient(160deg, var(--overlay-shade-a) 0%, var(--overlay-shade-b) 100%);
+  -webkit-backdrop-filter: blur(5px) saturate(1.05);
+  backdrop-filter: blur(5px) saturate(1.05);
+  transition: opacity .32s ease;
+  overflow: hidden;
+  cursor: default;
+}
+
+.overlay[hidden] { display: none; }
+
+.overlay.is-visible { opacity: 1; }
+
+.greeting {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.8vw, 28px);
+  width: min(1180px, 94vw);
+  padding: 10px;
+}
+
+/* 对话框 */
+.speech {
+  position: relative;
+  z-index: 2;
+  width: min(500px, 46vw);
+  padding: 36px 40px 28px;
+  border-radius: 30px;
+  background: var(--paper);
+  box-shadow:
+    0 28px 64px rgba(8, 28, 52, .32),
+    inset 0 0 0 2px rgba(255, 255, 255, .85),
+    inset 0 -10px 0 rgba(255, 232, 205, .55);
+  opacity: 0;
+  transform: translateY(18px) scale(.96);
+  transition: transform .5s cubic-bezier(.2, .9, .3, 1.12) .08s, opacity .38s ease .08s;
+}
+
+.overlay.is-visible .speech {
+  opacity: 1;
+  transform: none;
+}
+
+.speech::after {
+  content: "";
+  position: absolute;
+  right: -13px;
+  top: calc(50% - 16px);
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--paper);
+  transform: rotate(45deg);
+  box-shadow: inset -3px -3px 0 rgba(255, 232, 205, .55);
+  z-index: -1;
+}
+
+.speech__who {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.speech__name {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: #233c62;
+}
+
+.speech__role {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #ffe7da;
+  color: #b0553f;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.speech__text {
+  margin: 0;
+  min-height: 3.6em;
+  font-size: clamp(20px, 1.9vw, 27px);
+  font-weight: 600;
+  line-height: 1.8;
+  letter-spacing: .02em;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -.1em;
+  background: var(--coral);
+  animation: caretBlink 1s steps(2, start) infinite;
+}
+
+@keyframes caretBlink {
+  to { visibility: hidden; }
+}
+
+.speech__hint {
+  margin: 20px 0 0;
+  font-size: 13px;
+  letter-spacing: .05em;
+  color: var(--ink-soft);
+}
+
+/* 大立绘 */
+.portrait {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: min(46vw, 540px, 64vh);
+  aspect-ratio: 342 / 337;
+  opacity: 0;
+  transform: translateY(30px) scale(.88);
+  transform-origin: 50% 92%;
+  transition: opacity .42s ease .04s, transform .58s cubic-bezier(.2, .9, .25, 1.15) .04s;
+}
+
+.overlay.is-visible .portrait {
+  opacity: 1;
+  transform: none;
+}
+
+.portrait::before {
+  content: "";
+  position: absolute;
+  inset: 2% -10% -2% -10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--portrait-glow-in) 0%, var(--portrait-glow-out) 55%, rgba(255, 228, 172, 0) 76%);
+  pointer-events: none;
+}
+
+.portrait__img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 18px 20px rgba(12, 40, 76, .32));
+  animation: whaleFloat 3.8s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes whaleFloat {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-11px); }
+}
+
+.spark {
+  position: absolute;
+  z-index: 2;
+  color: #fff3c2;
+  text-shadow: 0 0 14px rgba(255, 240, 190, .95);
+  animation: twinkle 2.6s ease-in-out infinite alternate;
+  pointer-events: none;
+  user-select: none;
+}
+
+.spark--1 { top: 11%; left: 12%; font-size: 30px; }
+.spark--2 { top: 26%; right: 7%; font-size: 22px; animation-delay: -1.2s; }
+.spark--3 { bottom: 25%; left: 5%; font-size: 26px; animation-delay: -.6s; color: #ffffff; }
+.spark--4 { top: 4%; right: 24%; font-size: 16px; animation-delay: -1.9s; }
+
+@keyframes twinkle {
+  from { opacity: .25; transform: translateY(4px) scale(.75) rotate(-8deg); }
+  to   { opacity: 1; transform: translateY(-6px) scale(1.05) rotate(8deg); }
+}
+
+/* 关闭按钮 */
+.greeting__close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: rgba(255, 250, 240, .92);
+  box-shadow: 0 8px 22px rgba(8, 28, 52, .22);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .3s ease .15s, transform .2s ease, background .2s ease;
+}
+
+.overlay.is-visible .greeting__close { opacity: 1; }
+
+.greeting__close:hover { background: #ffffff; transform: scale(1.08) rotate(4deg); }
+.greeting__close:active { transform: scale(.94); }
+.greeting__close:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+
+.greeting__close svg { width: 20px; height: 20px; display: block; }
+
+/* ---------------------------------------------------------
+   适配小屏 / 竖屏
+   --------------------------------------------------------- */
+@media (max-width: 860px) {
+  .greeting {
+    flex-direction: column;
+    gap: 0;
+    width: min(560px, 94vw);
+    padding: 0;
+  }
+
+  .portrait {
+    order: 1;
+    width: min(70vw, 46vh, 360px);
+  }
+
+  .speech {
+    order: 2;
+    width: min(88vw, 500px);
+    margin-top: -14px;
+    padding: 24px 26px 20px;
+    border-radius: 26px;
+    transform: translateY(18px) scale(.96);
+  }
+
+  .speech::after { display: none; }
+
+  .speech__who { margin-bottom: 10px; }
+  .speech__name { font-size: 26px; }
+  .speech__text { font-size: clamp(18px, 4.6vw, 22px); }
+  .speech__hint { margin-top: 14px; }
+
+  .greeting__close {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    right: 14px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .plaque { padding: 7px 13px 7px 11px; font-size: 12.5px; gap: 8px; }
+  .plaque__sub { font-size: 11.5px; }
+
+  .clock { padding: 7px 11px 7px 9px; gap: 6px; font-size: 13px; }
+  .clock__icon, .clock__icon svg { width: 17px; height: 17px; }
+  .clock__phase { font-size: 11.5px; }
+}
+
+@media (max-width: 380px) {
+  .plaque__sub { display: none; }
+  .plaque__sep { display: none; }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .portrait { width: min(38vw, 52vh); }
+  .speech { padding: 22px 28px 18px; }
+  .speech__name { font-size: 24px; }
+  .speech__text { font-size: 19px; }
+  .speech__hint { margin-top: 12px; }
+}
+
+/* 尊重系统的“减少动态效果” */
+@media (prefers-reduced-motion: reduce) {
+  .cloud, .birds, .glints, .wave, .boat, .smoke, .petal,
+  .portrait__img, .spark, .hint-bob, .caret, .star--twinkle, .firefly {
+    animation: none !important;
+  }
+  .petal { display: none; }
+  .speech, .portrait, .overlay, .greeting__close { transition-duration: .01ms !important; transition-delay: 0s !important; }
+}

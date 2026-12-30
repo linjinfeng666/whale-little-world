@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>鲸鱼小岛 · 网页小世界</title>
+  <meta name="description" content="一个刚刚开始的小世界：蓝发的小鲸鱼女仆住在小岛上，岛上的天色跟着你的钟走。一点她，她就展开成完整的大看板娘。">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ===== 世界 ===== -->
+<div class="world" id="world">
+  <svg class="scene" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="一座漂在暖色海面上的小岛：岛上有小屋、树、信箱和花草，一位蓝发的小鲸鱼女仆正在岛上生活。">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop id="skyTop" offset="0" stop-color="#7ab6e6"/>
+        <stop id="skyMid" offset=".36" stop-color="#a6d8ef"/>
+        <stop id="skyLow" offset=".7" stop-color="#ffe8c8"/>
+        <stop id="skyHorizon" offset="1" stop-color="#ffd2a6"/>
+      </linearGradient>
+      <radialGradient id="sunHalo" cx=".5" cy=".5" r=".5">
+        <stop id="haloInner" offset="0" stop-color="#fff9e0" stop-opacity=".95"/>
+        <stop id="haloOuter" offset=".35" stop-color="#ffe9b3" stop-opacity=".55"/>
+        <stop offset="1" stop-color="#ffe9b3" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+        <stop id="seaTop" offset="0" stop-color="#9adce1"/>
+        <stop id="seaMid" offset=".22" stop-color="#60b9d3"/>
+        <stop id="seaDeep" offset=".6" stop-color="#3a90ba"/>
+        <stop id="seaBottom" offset="1" stop-color="#266c99"/>
+      </linearGradient>
+      <radialGradient id="grass" cx=".5" cy=".3" r=".78">
+        <stop offset="0" stop-color="#c8eba6"/>
+        <stop offset=".55" stop-color="#97d28d"/>
+        <stop offset="1" stop-color="#6cb57e"/>
+      </radialGradient>
+      <linearGradient id="earth" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e3c08c"/>
+        <stop offset="1" stop-color="#b98b5f"/>
+      </linearGradient>
+      <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f39774"/>
+        <stop offset="1" stop-color="#d96c52"/>
+      </linearGradient>
+      <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#9a6a4c"/>
+        <stop offset="1" stop-color="#7c5239"/>
+      </linearGradient>
+
+      <!-- 夜空：月亮与灯光的柔光 -->
+      <radialGradient id="moonBody" cx=".38" cy=".36" r=".78">
+        <stop offset="0" stop-color="#fffef2"/>
+        <stop offset=".6" stop-color="#fff7d8"/>
+        <stop offset="1" stop-color="#e9ddb4"/>
+      </radialGradient>
+      <radialGradient id="moonHalo" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#e6eeff" stop-opacity=".62"/>
+        <stop offset=".38" stop-color="#baceff" stop-opacity=".27"/>
+        <stop offset="1" stop-color="#baceff" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="lampGlow" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#ffe38f" stop-opacity=".55"/>
+        <stop offset=".42" stop-color="#ffc65e" stop-opacity=".24"/>
+        <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="lampPool" cx=".5" cy=".5" r=".5">
+        <stop offset="0" stop-color="#ffd67a" stop-opacity=".3"/>
+        <stop offset="1" stop-color="#ffd67a" stop-opacity="0"/>
+      </radialGradient>
+
+      <!-- 夜色滤镜：只染小岛、树、小屋这些前景；白天是恒等变换，晚上慢慢偏向月光蓝 -->
+      <filter id="landTint" filterUnits="userSpaceOnUse" x="0" y="0" width="1440" height="900" color-interpolation-filters="sRGB">
+        <feColorMatrix id="landMatrix" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"/>
+      </filter>
+
+      <!-- 小花 -->
+      <g id="flowerW">
+        <path d="M0 0 C -2 -8 2 -14 0 -22" fill="none" stroke="#4c9a70" stroke-width="3" stroke-linecap="round"/>
+        <g transform="translate(0,-25)">
+          <circle cx="0" cy="-6" r="5" fill="#fff8ee"/><circle cx="6" cy="0" r="5" fill="#fff8ee"/><circle cx="0" cy="6" r="5" fill="#fff8ee"/><circle cx="-6" cy="0" r="5" fill="#fff8ee"/>
+          <circle r="3.6" fill="#ffd36e"/>
+        </g>
+      </g>
+      <g id="flowerP">
+        <path d="M0 0 C -2 -8 2 -14 0 -22" fill="none" stroke="#4c9a70" stroke-width="3" stroke-linecap="round"/>
+        <g transform="translate(0,-25)">
+          <circle cx="0" cy="-6" r="5" fill="#ffc6d4"/><circle cx="6" cy="0" r="5" fill="#ffc6d4"/><circle cx="0" cy="6" r="5" fill="#ffc6d4"/><circle cx="-6" cy="0" r="5" fill="#ffc6d4"/>
+          <circle r="3.6" fill="#ffd36e"/>
+        </g>
+      </g>
+      <g id="flowerY">
+        <path d="M0 0 C -2 -8 2 -14 0 -22" fill="none" stroke="#4c9a70" stroke-width="3" stroke-linecap="round"/>
+        <g transform="translate(0,-25)">
+          <circle cx="0" cy="-6" r="5" fill="#ffe9a3"/><circle cx="6" cy="0" r="5" fill="#ffe9a3"/><circle cx="0" cy="6" r="5" fill="#ffe9a3"/><circle cx="-6" cy="0" r="5" fill="#ffe9a3"/>
+          <circle r="3.6" fill="#ffae6b"/>
+        </g>
+      </g>
+    </defs>
+
+    <!-- 天空 -->
+    <rect x="0" y="0" width="1440" height="600" fill="url(#sky)"/>
+
+    <!-- 星星：由 js/daynight.js 铺进夜空，天黑才亮 -->
+    <g id="stars" class="stars" fill="#fdf6dd" aria-hidden="true"></g>
+
+    <!-- 云 -->
+    <g class="cloud cloud--1" fill="#fffaf0" opacity=".9">
+      <ellipse cx="182" cy="192" rx="76" ry="30"/>
+      <ellipse cx="238" cy="172" rx="58" ry="38"/>
+      <ellipse cx="292" cy="194" rx="72" ry="27"/>
+      <rect x="110" y="190" width="236" height="28" rx="14"/>
+    </g>
+    <g class="cloud cloud--2" fill="#fff6e6" opacity=".82">
+      <ellipse cx="742" cy="148" rx="54" ry="22"/>
+      <ellipse cx="782" cy="132" rx="42" ry="28"/>
+      <ellipse cx="824" cy="148" rx="50" ry="20"/>
+      <rect x="692" y="146" width="178" height="20" rx="10"/>
+    </g>
+    <g class="cloud cloud--3" fill="#fff0da" opacity=".78">
+      <ellipse cx="470" cy="300" rx="88" ry="24"/>
+      <ellipse cx="520" cy="284" rx="52" ry="28"/>
+      <ellipse cx="566" cy="300" rx="66" ry="20"/>
+      <rect x="386" y="298" width="240" height="22" rx="11"/>
+    </g>
+
+    <!-- 海鸥 -->
+    <g transform="translate(300,236)">
+      <g class="birds" fill="none" stroke="#5c7d9c" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 0 q 11 -10 22 0 q 11 -10 22 0"/>
+        <path d="M74 -34 q 8 -7 16 0 q 8 -7 16 0" opacity=".8"/>
+        <path d="M140 10 q 7 -6 14 0 q 7 -6 14 0" opacity=".65"/>
+      </g>
+    </g>
+
+    <!-- 远处的岸 -->
+    <path class="shore" data-base-opacity=".5" d="M 30 582 C 78 548 150 548 204 562 C 246 546 312 550 356 582 Z" fill="#5d93ad" opacity=".5"/>
+    <path class="shore" data-base-opacity=".35" d="M 1180 582 C 1220 562 1268 560 1304 570 C 1336 560 1376 564 1410 582 Z" fill="#6b9bb0" opacity=".35"/>
+
+    <!-- 海 -->
+    <rect x="0" y="580" width="1440" height="320" fill="url(#sea)"/>
+
+    <!-- 海浪 -->
+    <g class="waves" fill="none" stroke="#eafcff" stroke-linecap="round">
+      <path class="wave wave--a" d="M -120 632 q 60 -12 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0 t 120 0" stroke-width="3" opacity=".22"/>
+      <path class="wave wave--b" d="M -160 708 q 70 -14 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0 t 140 0" stroke-width="4" opacity=".18"/>
+      <path class="wave wave--c" d="M -100 814 q 80 -16 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0 t 160 0" stroke-width="4" opacity=".14"/>
+    </g>
+
+    <!-- 水面倒影：放在小岛和小屋下面，太阳/月亮走到哪儿它跟到哪儿，不会被岛挡住也不会盖在岛上 -->
+    <g id="reflection" opacity="1" pointer-events="none" aria-hidden="true">
+      <ellipse id="seaGlow" cx="1128" cy="586" rx="330" ry="7" fill="#ffeac0" opacity=".55"/>
+      <g id="glints" class="glints" fill="#ffe9b5">
+        <rect x="1068" y="606" width="120" height="8" rx="4" opacity=".68"/>
+        <rect x="1094" y="630" width="68" height="7" rx="3.5" opacity=".58"/>
+        <rect x="1040" y="652" width="170" height="9" rx="4.5" opacity=".42"/>
+        <rect x="1108" y="684" width="58" height="7" rx="3.5" opacity=".5"/>
+        <rect x="1074" y="714" width="110" height="8" rx="4" opacity=".3"/>
+        <rect x="1122" y="774" width="122" height="8" rx="4" opacity=".22"/>
+        <rect x="1048" y="826" width="192" height="9" rx="4.5" opacity=".16"/>
+      </g>
+    </g>
+
+    <!-- ===== 前景：会被夜色轻轻染一遍的岛、树、小屋和小纸船 ===== -->
+    <g id="land" filter="url(#landTint)">
+    <!-- 小纸船 -->
+    <g transform="translate(236,802)">
+      <g class="boat">
+        <ellipse cx="0" cy="22" rx="36" ry="7" fill="#1f5f88" opacity=".28"/>
+        <path d="M -34 0 L 34 0 L 23 15 L -23 15 Z" fill="#fffaf0"/>
+        <path d="M -20 3 L 20 3 L 14 12 L -14 12 Z" fill="#ffe6cf" opacity=".8"/>
+        <path d="M 2 -46 L 27 -6 L 2 -6 Z" fill="#fffaf0"/>
+        <path d="M 0 -37 L -20 -6 L 0 -6 Z" fill="#ffe8d1"/>
+        <path d="M 0 -46 L 0 0" stroke="#e3c9ae" stroke-width="2"/>
+      </g>
+    </g>
+
+    <!-- 睡莲 -->
+    <g fill="#6fc09b" opacity=".9">
+      <ellipse cx="1238" cy="790" rx="17" ry="7"/>
+      <ellipse cx="1270" cy="812" rx="12" ry="5"/>
+      <ellipse cx="1330" cy="766" rx="14" ry="6"/>
+    </g>
+    <circle cx="1240" cy="786" r="4" fill="#ffd6e0"/>
+    <circle cx="1331" cy="763" r="3.4" fill="#fff6ee"/>
+
+    <!-- ===== 小岛 ===== -->
+    <ellipse cx="720" cy="772" rx="520" ry="62" fill="#c4f0ec" opacity=".2"/>
+    <ellipse cx="720" cy="772" rx="462" ry="42" fill="#1d5b84" opacity=".32"/>
+
+    <!-- 岛身（泥土） -->
+    <path d="M 300 648 C 332 764 520 812 720 812 C 920 812 1108 764 1140 648 Z" fill="url(#earth)"/>
+    <g fill="#c79c6d" opacity=".7">
+      <ellipse cx="470" cy="748" rx="26" ry="13"/>
+      <ellipse cx="612" cy="790" rx="34" ry="14"/>
+      <ellipse cx="978" cy="752" rx="30" ry="13"/>
+      <ellipse cx="1082" cy="708" rx="18" ry="10"/>
+      <ellipse cx="812" cy="800" rx="22" ry="10"/>
+    </g>
+    <path d="M 300 648 C 332 764 520 812 720 812 C 920 812 1108 764 1140 648" fill="none" stroke="#9c744f" stroke-width="5" opacity=".32"/>
+
+    <!-- 草地 -->
+    <ellipse cx="720" cy="650" rx="420" ry="90" fill="url(#grass)"/>
+    <path d="M 318 630 C 380 584 548 562 720 562" fill="none" stroke="#e6f9cc" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+    <path d="M 306 660 C 380 730 560 742 720 742 C 880 742 1050 730 1134 660" fill="none" stroke="#4c966e" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+
+    <!-- 草叶 -->
+    <g fill="none" stroke="#5ba375" stroke-width="3.4" stroke-linecap="round" opacity=".85">
+      <path d="M 470 630 q -6 -10 -11 -5 M 470 630 q 0 -15 4 -19 M 470 630 q 8 -11 13 -6"/>
+      <path d="M 522 612 q -5 -9 -10 -4 M 522 612 q 0 -13 4 -16 M 522 612 q 7 -9 11 -5"/>
+      <path d="M 892 618 q -6 -10 -11 -5 M 892 618 q 0 -15 4 -19 M 892 618 q 8 -11 13 -6"/>
+      <path d="M 1160 636 q -5 -9 -10 -4 M 1160 636 q 0 -13 4 -16 M 1160 636 q 7 -9 11 -5"/>
+      <path d="M 330 648 q -5 -9 -10 -4 M 330 648 q 0 -13 4 -16 M 330 648 q 7 -9 11 -5"/>
+      <path d="M 640 600 q -4 -8 -8 -3 M 640 600 q 0 -11 3 -14 M 640 600 q 6 -8 9 -4"/>
+    </g>
+
+    <!-- 小树 -->
+    <g class="tree">
+      <ellipse cx="404" cy="648" rx="60" ry="13" fill="#2f6d57" opacity=".28"/>
+      <path d="M 390 648 C 394 612 395 580 389 548 L 429 548 C 423 580 425 614 432 648 Z" fill="url(#trunk)"/>
+      <path d="M 400 640 C 402 608 402 580 399 554" fill="none" stroke="#b07e5b" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+      <circle cx="358" cy="545" r="46" fill="#5ea873"/>
+      <circle cx="450" cy="538" r="46" fill="#6fc084"/>
+      <circle cx="400" cy="516" r="62" fill="#72c186"/>
+      <circle cx="412" cy="476" r="52" fill="#86cf93"/>
+      <circle cx="454" cy="492" r="38" fill="#76c488"/>
+      <circle cx="372" cy="494" r="34" fill="#6bb980"/>
+      <circle cx="384" cy="500" r="14" fill="#b4e6b0" opacity=".6"/>
+      <circle cx="438" cy="472" r="12" fill="#c3efbc" opacity=".65"/>
+      <circle cx="348" cy="532" r="9" fill="#b4e6b0" opacity=".5"/>
+      <g fill="#ffb56b">
+        <circle cx="378" cy="520" r="7"/>
+        <circle cx="432" cy="512" r="7"/>
+        <circle cx="458" cy="554" r="6.5"/>
+        <circle cx="398" cy="562" r="6"/>
+      </g>
+    </g>
+
+    <!-- 小屋 -->
+    <g class="house">
+      <ellipse cx="1022" cy="650" rx="110" ry="16" fill="#2f6d57" opacity=".24"/>
+      <!-- 烟囱 -->
+      <rect x="1056" y="486" width="28" height="60" rx="4" fill="#b96a55"/>
+      <rect x="1051" y="480" width="38" height="11" rx="4" fill="#a45946"/>
+      <!-- 烟 -->
+      <g fill="#fffaf4">
+        <circle class="smoke smoke--1" cx="1070" cy="470" r="8"/>
+        <circle class="smoke smoke--2" cx="1072" cy="466" r="6"/>
+        <circle class="smoke smoke--3" cx="1074" cy="468" r="5"/>
+      </g>
+      <!-- 墙 -->
+      <rect x="940" y="548" width="152" height="104" rx="12" fill="#fff1d9"/>
+      <path d="M 1040 552 L 1080 552 Q 1092 552 1092 564 L 1092 640 Q 1092 652 1080 652 L 1040 652 Z" fill="#f3dabd" opacity=".8"/>
+      <!-- 屋顶 -->
+      <path d="M 920 554 L 1014 478 L 1110 554 C 1114 560 1110 563 1104 563 L 928 563 C 921 563 917 560 920 554 Z" fill="url(#roof)"/>
+      <path d="M 921 553 L 1014 478" fill="none" stroke="#ffb594" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+      <path d="M 962 528 Q 978 516 994 524 M 1020 512 Q 1036 500 1052 508 M 1054 536 Q 1070 524 1086 532" fill="none" stroke="#c25c46" stroke-width="4" stroke-linecap="round" opacity=".45"/>
+      <!-- 门 -->
+      <rect x="960" y="592" width="40" height="60" rx="18" fill="#3e628c"/>
+      <circle cx="991" cy="624" r="3.6" fill="#ffd77a"/>
+      <!-- 窗台的小花 -->
+      <rect x="1022" y="632" width="48" height="9" rx="4" fill="#e8b98f"/>
+      <circle cx="1034" cy="628" r="4.5" fill="#ff9f9f"/>
+      <circle cx="1046" cy="626" r="4.5" fill="#ffe07a"/>
+      <circle cx="1058" cy="628" r="4.5" fill="#ffc1d2"/>
+    </g>
+
+    <!-- 信箱 -->
+    <g class="mailbox">
+      <rect x="582" y="604" width="8" height="42" rx="3" fill="#9a6c4d"/>
+      <rect x="566" y="584" width="44" height="26" rx="11" fill="#ee8b70"/>
+      <rect x="566" y="592" width="44" height="6" fill="#d9755c" opacity=".55"/>
+      <rect x="584" y="600" width="22" height="4" rx="2" fill="#ffe1d1" opacity=".9"/>
+      <circle cx="577" cy="580" r="4" fill="#ffd77a"/>
+    </g>
+
+    <!-- 灌木 -->
+    <g>
+      <circle cx="356" cy="652" r="22" fill="#68b47b"/>
+      <circle cx="380" cy="660" r="18" fill="#77c488"/>
+      <circle cx="338" cy="664" r="14" fill="#5ea873"/>
+      <circle cx="1108" cy="652" r="20" fill="#68b47b"/>
+      <circle cx="1128" cy="660" r="15" fill="#7cc98c"/>
+      <circle cx="1092" cy="662" r="13" fill="#5ea873"/>
+    </g>
+
+    <!-- 花 -->
+    <use href="#flowerW" transform="translate(466,704) scale(1.1)"/>
+    <use href="#flowerP" transform="translate(500,720) scale(1.2) rotate(8)"/>
+    <use href="#flowerY" transform="translate(536,702) scale(.95) rotate(-8)"/>
+    <use href="#flowerP" transform="translate(880,714) scale(1.1) rotate(-6)"/>
+    <use href="#flowerY" transform="translate(912,722) scale(1.2) rotate(6)"/>
+    <use href="#flowerW" transform="translate(840,700) scale(.95) rotate(4)"/>
+    <use href="#flowerY" transform="translate(610,676) scale(.9)"/>
+    <use href="#flowerW" transform="translate(760,600) scale(.85) rotate(6)"/>
+    <use href="#flowerP" transform="translate(1084,690) scale(1.05) rotate(8)"/>
+    <use href="#flowerW" transform="translate(1150,676) scale(.9) rotate(-8)"/>
+    </g>
+
+    <!-- ===== 灯火：窗子移出夜色滤镜，晚上自己会亮 ===== -->
+    <g id="lampHalo" opacity="0" pointer-events="none" aria-hidden="true">
+      <ellipse cx="1046" cy="654" rx="150" ry="24" fill="url(#lampPool)"/>
+      <circle cx="1014" cy="526" r="82" fill="url(#lampGlow)"/>
+      <circle cx="1046" cy="612" r="108" fill="url(#lampGlow)"/>
+    </g>
+    <g id="houseWindows" pointer-events="none" aria-hidden="true">
+      <!-- 圆窗 -->
+      <circle id="roundWindow" cx="1014" cy="526" r="15" fill="#ffe7a3" stroke="#fff8ec" stroke-width="5"/>
+      <path d="M 1001 526 H 1027 M 1014 513 V 539" stroke="#fff8ec" stroke-width="3.5" stroke-linecap="round"/>
+      <!-- 窗 -->
+      <rect id="roomWindow" x="1024" y="592" width="44" height="40" rx="10" fill="#ffe39b" stroke="#fff8ec" stroke-width="5"/>
+      <path d="M 1046 594 V 630 M 1026 612 H 1066" stroke="#fff8ec" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- ===== 日月：画在夜色之上，所以一直是亮的 ===== -->
+    <g id="moon" opacity="0" pointer-events="none" aria-hidden="true">
+      <circle r="170" fill="url(#moonHalo)"/>
+      <circle r="52" fill="url(#moonBody)"/>
+      <g fill="#d9c99c" opacity=".24">
+        <circle cx="-17" cy="-13" r="9"/>
+        <circle cx="13" cy="11" r="12"/>
+        <circle cx="21" cy="-22" r="6"/>
+        <circle cx="-9" cy="22" r="5.5"/>
+        <circle cx="-30" cy="8" r="4"/>
+      </g>
+    </g>
+
+    <g id="sun" opacity="1" pointer-events="none" aria-hidden="true">
+      <circle cx="1128" cy="228" r="260" fill="url(#sunHalo)"/>
+      <circle id="sunBody" cx="1128" cy="228" r="62" fill="#fff6d6"/>
+      <circle id="sunCore" cx="1128" cy="228" r="62" fill="#fffdf2" opacity=".5"/>
+    </g>
+
+    <!-- 萤火虫：由 js/daynight.js 放进草丛上空，天黑了才出来 -->
+    <g id="fireflies" class="fireflies" opacity="0" pointer-events="none" aria-hidden="true"></g>
+
+    <!-- ===== 小小一只的大肥鱼 ===== -->
+    <g id="walker" class="walker" role="button" tabindex="0" aria-label="小小的大肥鱼：点一下，她就展开成完整的看板娘">
+      <ellipse class="walker-shadow" cx="0" cy="1" rx="46" ry="9" fill="#1f4f60" opacity=".32"/>
+      <g id="walker-mount"></g>
+      <ellipse class="hit" cx="0" cy="-68" rx="64" ry="72" fill="transparent"/>
+    </g>
+
+    <!-- 提示气泡（不跟着翻转，位置由 JS 跟） -->
+    <g id="walker-hint" class="hint" pointer-events="none" aria-hidden="true">
+      <g class="hint-bob">
+        <rect x="-40" y="-24" width="80" height="36" rx="18" fill="#fffdf5" opacity=".96"/>
+        <path d="M -7 11 L 0 22 L 7 11 Z" fill="#fffdf5" opacity=".96"/>
+        <text x="0" y="1" text-anchor="middle" font-size="22" font-weight="700" fill="#2c4a72" letter-spacing="1">点我</text>
+      </g>
+    </g>
+  </svg>
+
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="plaque">
+    <span class="plaque__dot" aria-hidden="true"></span>
+    <span class="plaque__title">鲸鱼小岛</span>
+    <span class="plaque__sep" aria-hidden="true"></span>
+    <span class="plaque__sub">网页小世界 · v0.3</span>
+  </header>
+
+  <aside class="clock" id="clock" aria-label="小岛现在的时间">
+    <span class="clock__icon" aria-hidden="true">
+      <svg class="clock__sun" viewBox="0 0 24 24" focusable="false">
+        <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+        <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/>
+        </g>
+      </svg>
+      <svg class="clock__moon" viewBox="0 0 24 24" focusable="false">
+        <path d="M20.6 14.3A8.8 8.8 0 0 1 9.7 3.4 8.8 8.8 0 1 0 20.6 14.3Z" fill="currentColor"/>
+      </svg>
+    </span>
+    <time class="clock__time" id="clockTime">--:--</time>
+    <span class="clock__sep" aria-hidden="true"></span>
+    <span class="clock__phase" id="clockPhase">……</span>
+  </aside>
+
+  <div class="petals" aria-hidden="true">
+    <span class="petal" style="--x:8%;  --dur:19s; --delay:-4s;  --drift:120px; --size:12px;"></span>
+    <span class="petal" style="--x:24%; --dur:24s; --delay:-13s; --drift:-90px; --size:9px;"></span>
+    <span class="petal" style="--x:47%; --dur:21s; --delay:-8s;  --drift:70px;  --size:11px;"></span>
+    <span class="petal" style="--x:63%; --dur:26s; --delay:-17s; --drift:-110px;--size:10px;"></span>
+    <span class="petal" style="--x:79%; --dur:18s; --delay:-2s;  --drift:60px;  --size:13px;"></span>
+    <span class="petal" style="--x:91%; --dur:23s; --delay:-11s; --drift:-70px; --size:9px;"></span>
+  </div>
+</div>
+
+<!-- ===== 点开后展开的大看板娘 ===== -->
+<div class="overlay" id="overlay" hidden>
+  <section class="greeting" role="dialog" aria-modal="true" aria-labelledby="whale-name" aria-describedby="lineText">
+    <button class="greeting__close" id="closeBtn" type="button" aria-label="回到小岛">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M 6 6 L 18 18 M 18 6 L 6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    </button>
+
+    <div class="speech">
+      <div class="speech__who">
+        <span class="speech__name" id="whale-name">大肥鱼</span>
+        <span class="speech__role">看板娘 · 第一位住民</span>
+      </div>
+      <p class="speech__text"><span id="lineText"></span><span class="caret" aria-hidden="true"></span></p>
+      <p class="speech__hint">再点一下，她就回小岛上继续晃</p>
+    </div>
+
+    <div class="portrait" aria-hidden="true">
+      <!-- 主人发来的会动的小鲸鱼女仆；大看板娘和小人共用这一个动画文件 -->
+      <img class="portrait__img" id="portraitImg" src="assets/whale-maid.webp" width="342" height="337" alt="" draggable="false">
+      <span class="spark spark--1">✦</span>
+      <span class="spark spark--2">✦</span>
+      <span class="spark spark--3">✧</span>
+      <span class="spark spark--4">✦</span>
+    </div>
+  </section>
+</div>
+
+<script src="js/lines.js"></script>
+<script src="js/character.js"></script>
+<script src="js/daynight.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

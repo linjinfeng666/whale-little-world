@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2a76dd">
+  <title>鲸鱼小岛 · 3D 初版地图（网页小世界）</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="world" aria-label="一座落在连绵草甸上的彩色小岛：层层草台地、分叉的溪流和小瀑布、各色树林，还有一间小屋和一座风车，远处草甸渐渐隐入晨雾"></canvas>
+
+  <header class="hud hud--top">
+    <div class="pill pill--title">
+      <span class="pill__dot" aria-hidden="true"></span>
+      <span class="pill__strong">鲸鱼小岛</span>
+      <span class="pill__sep" aria-hidden="true"></span>
+      <span class="pill__soft">网页小世界 · 3D 初版</span>
+    </div>
+    <div class="pill pill--tag">
+      <span class="tag__sun" aria-hidden="true">☀</span>
+      <span>晴 · 暖阳薄雾</span>
+    </div>
+  </header>
+
+  <footer class="hud hud--bottom">
+    <div class="dock">
+      <div class="pill pill--hint" id="hintBar">
+        <span class="hint__icon" aria-hidden="true">🐋</span>
+        <span>点地面走动</span><span class="hint__sep">·</span><span>拖动环视</span><span class="hint__sep">·</span><span>滚轮/双指缩放</span><span class="hint__sep">·</span><span>双击回全景</span>
+      </div>
+      <button class="pill pill--follow" id="followBtn" type="button" aria-pressed="false" title="镜头跟着鱼鱼走，再按一次取消（F）">
+        <span class="follow__dot" aria-hidden="true"></span><span class="follow__label">跟随鱼鱼</span>
+      </button>
+    </div>
+  </footer>
+
+  <div class="zoomctl" role="group" aria-label="镜头缩放">
+    <button class="zoombtn" id="zoomIn" type="button" aria-label="拉近镜头" title="拉近（+）">＋</button>
+    <button class="zoombtn" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远（−）">－</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div id="loading" class="loading" role="status" aria-live="polite">
+    <div class="loading__cloud"></div>
+    <div class="loading__text">晨雾散开，小岛就在脚下…</div>
+    <div class="loading__dots"><i></i><i></i><i></i></div>
+  </div>
+
+  <!-- Three.js r149（经典脚本版，file:// 双击也能跑） -->
+  <script src="js/vendor/three.min.js"></script>
+  <!-- 看板娘的静态首帧（内嵌 data URI） -->
+  <script src="js/whale-data.js"></script>
+  <!-- 纯数学：随机、噪声、地形高度 -->
+  <script src="js/core.js"></script>
+  <script src="js/mapdata.js"></script>
+  <script src="js/land.js"></script>
+  <script src="js/walk.js"></script>
+  <!-- 画面：天、地、水、树、房子、主循环 -->
+  <script src="js/terrain-mesh.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/water.js"></script>
+  <script src="js/vegetation.js"></script>
+  <script src="js/structures.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

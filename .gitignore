@@ -1,0 +1,42 @@
+# This repository publishes only the browser runtime (2D at /, 3D at /3d/).
+# Never commit models, generated outputs, logs, secrets or local credentials.
+models/
+outputs/
+logs/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+ComfyUI/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+.ssh/
+.git-credentials
+.netrc
+.npmrc
+.pypirc
+credentials.json
+secrets.json
+*credential*
+*.log
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+
+# Local-only material kept out of the public site and repository:
+# internal design notes, previews/reference docs, source art and archives.
+docs/
+3d/docs/
+README.md
+3d/README.md
+assets/source/
+*.zip
