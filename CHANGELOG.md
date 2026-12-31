@@ -11,7 +11,8 @@
 - 选源视频开头的原始帧 0–32（33 张）：眯眼笑 → 睁眼、左右轻摆、抬手、裙摆发丝跟着晃——动作比原来的“慢速抬手”更完整生动。
 - 抠像仍用 `matte3 + matte4` 实心算法（内孔补暗部、不影响衣服细节），新脚本 `tools/pipeline/matte_grown_frames.py` 输出到 `out6/`；33 帧全部“封闭透明像素 = 0”。
 - `tools/pipeline/build_flipbook.py`：Lanczos 缩到 **480×854** → **WebP q82**（`gf_00.webp … gf_32.webp`，合计 2,029,724 B）+ 首帧静图 `grown-still.webp`（72,166 B）；`3d/assets/grown/` 共 34 个文件 2,101,890 B。**删除 `grown.webm`**。
-- `grown-show.js` 重写播放：`#grownFrames` 里 33 个 `<img class="grown__frame">` 全部预加载并 `decode()`（进岛后空闲时后台开始；全部就绪才开演，任何一张失败/减少动态→只显静帧）；每帧 `visibility` 硬切；**时间驱动的 30 步/秒摆钟**（`0→32→1`，64 步 ≈ 2.13s；60Hz 每帧停 2 次刷新、120Hz 停 4 次，节奏均匀）；切后台停表、回来从第 0 帧重来。
+- `grown-show.js` 重写播放：`#grownFrames` 里 33 个 `<img class="grown__frame">` 预加载并 `decode()`（进岛后空闲时后台开始）；每帧 `visibility` 硬切；**时间驱动的 30 步/秒摆钟**（33 张全到齐时 `0→32→1`，64 步 ≈ 2.13s；60Hz 每帧停 2 次刷新、120Hz 停 4 次，节奏均匀）；切后台停表、回来从第 0 帧重来。
+- **渐进起播（慢网不干等）**：维护从 0 起连续解码好的帧数 `avail`；`avail≥8` 就先开演，之后每多解出一张就把摆幅接长，33 张到齐才是完整摆钟；帧不到 17 张时按 17 张的节拍走（缺的部分在两端停一下），不会抖成高频碎步；任何一张失败就只用已连上的前缀，不足 8 张才退回静帧；`prefers-reduced-motion` 下完全不创建/下载帧。
 - `COVER` 命中剪影按新首帧重新生成（4561 个 1）；`mkmask.py` 默认输入改为 `out6/f_0000.png`。
 - 新调试 API：`SW3D.grownShow.animated()`、`SW3D.grownShow.flip.{count,active,index,ready,failed}`；移除 `videoSupported`。
 
@@ -23,6 +24,7 @@
 **测试**（headless Edge，只证功能不证真机帧率；`.work/adult/test_flip.mjs`）
 - 桌面 1440×900：33 张预解码就绪；采样 2.4s 切换 73 次、33 个帧号全覆盖、步长仅 ±1、平均 33.2ms/步；点身体不关、透明角/Esc 关、重开正常；展开期间 `worldFrames` 不增长、Q 版视频 0 个在播；收回后恢复；34 个 grown 请求全 200；无控制台错误。
 - 手机视口 390×844@2.25 触摸：切换 72 次/33 帧、平均 33.3ms/步；交互/暂停/恢复同上。
+- 限速 150KB/s 模拟（CDP 网络节流）：约 5.1s、`avail=10` 就开演；点开时 `avail=25`，采样 2.4s 切换 73 次/25 个帧号/平均 32.8ms，期间新帧到达有 +4、+7 的一次性瞬跳；结束时 `avail=33` 全部就绪。
 - `prefers-reduced-motion`：0 张帧被创建或下载（只有静图 1 个请求）、只显静帧、粒子关闭。
 
 **文档**：新增 [docs/技术存档/08-v0.6.0-真帧翻页与性能修复.md](docs/技术存档/08-v0.6.0-真帧翻页与性能修复.md)；00 总览、04 角色、05 管线、07 测试顶部加版本说明；`tools/pipeline/` 新增 `matte_grown_frames.py`、`build_flipbook.py`，`mkmask.py` 改读新首帧，README 更新。v0.5 的补帧/视频脚本留作历史。

@@ -157,6 +157,7 @@
     var frames = [], decoded = [], avail = 0, framesReady = false, framesFailed = false, framesLoading = false;
     var flipActive = false, flipRaf = 0, flipT0 = 0, flipIdx = -1;
     var MIN_START = 8;   // 前 8 张连续帧解码好就先开演；后续帧到了会自动把摆幅接长（慢网也不至于一直干等）
+    var HOLD_N = 17;     // 帧还不够时，节拍照“至少 17 张”的摆钟走；缺的那段就在两端停一下，别抖成高频小碎步
 
     function frameUrl(i) { return FRAME_DIR + 'gf_' + (i < 10 ? '0' + i : i) + FRAME_EXT; }
 
@@ -210,13 +211,17 @@
       // 以“第一次 rAF 的时间戳”为起点：它有时比 performance.now() 早几毫秒，
       // 直接相减会出现负的步数、开头闪一下末尾的帧，这里从根上避免。
       if (flipT0 < 0) flipT0 = now;
-      // 摆幅用“当前连上的连续帧数 avail”算：0→avail-1→1；avail 增长时摆幅自然接长
+      // 摆幅用“当前连上的连续帧数 avail”算；avail 增长时摆幅自然接长。
+      // avail < HOLD_N 时时钟仍按 HOLD_N 张走，显示帧夹到 avail-1 → 在两端轻轻停住等后面的图，
+      // 节奏始终是 30 步/秒（不会因为只有 8 张就 0.47 秒来回抖一次）。
       var n = avail;
       if (n < 2) { showFlip(0); flipRaf = requestAnimationFrame(flipStep); return; }
-      var len = n * 2 - 2;
+      var vn = n < HOLD_N ? HOLD_N : n;
+      var len = vn * 2 - 2;
       var s = Math.floor((now - flipT0) / FRAME_MS) % len;
       if (s < 0) s += len;
-      showFlip(s < n ? s : len - s);
+      var raw = s < vn ? s : len - s;
+      showFlip(raw < n ? raw : n - 1);
       flipRaf = requestAnimationFrame(flipStep);
     }
     function startFlip() {
