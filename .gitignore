@@ -32,11 +32,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Local-only material kept out of the public site and repository:
-# internal design notes, previews/reference docs, source art and archives.
-docs/
-3d/docs/
-README.md
-3d/README.md
+# Local-only material kept out of the repository: raw source art and archives.
+# Code, README, docs/ (design notes, technical archive, previews) ARE versioned.
 assets/source/
 *.zip
