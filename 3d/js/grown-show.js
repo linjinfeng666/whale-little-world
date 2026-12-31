@@ -5,7 +5,8 @@
    · 立绘动画 = “真帧翻页”（v0.6.0）：33 张原片真实帧的实心透明图，没有任何
      AI/算法补出来的中间帧；点开以后按 30 步/秒 摆钟来回（0→32→1），每帧都是
      预先解码好的 WebP 图片，只切 visibility —— 不占视频解码器、不吃 VP9 软解；
-     “减少动态效果”或图片没加载齐时，只显示同一姿势的透明静帧；
+     网络慢时先解出前 8 张就开始摆，后面的帧到了自动把摆幅接长（0→N→1）；
+     “减少动态效果”或一张都还没解出来时，只显示同一姿势的透明静帧；
    · 粒子：半透明气泡往上冒 + 小星星一闪一闪，30 帧/秒画在预渲染精灵上；
    · 展开期间 3D 小岛暂停重绘（main.js 里配合），把 GPU/CPU 全让给立绘；
    · 点她没有覆盖到的屏幕（左边空处等）或按 Esc 收回；点她本人不关。
@@ -150,31 +151,29 @@
     // ---------- 真帧翻页：33 张 480×854 的 WebP，每张都是原片里真实的一帧 ----------
     var FRAME_COUNT = 33, FRAME_DIR = 'assets/grown/frames/', FRAME_EXT = '.webp';
     var FRAME_MS = 1000 / 30;            // 30 步/秒：60Hz 屏上每帧正好停 2 次刷新，120Hz 上 4 次，节奏均匀
-    var SEQ_LEN = FRAME_COUNT * 2 - 2;   // 0→32→1 的摆钟：64 步 ≈ 2.13s 一个来回
+    // 摆钟：当前有 N 张连续可用帧时，序列长 2N-2 步（0→N-1→1）；33 张全到齐 = 64 步 ≈ 2.13s 一个来回
     var reduce = !!opts.reducedMotion;
     var opened = false, timer = null, hintTimer = null;
-    var frames = [], framesReady = false, framesFailed = false, framesLoading = false;
+    var frames = [], decoded = [], avail = 0, framesReady = false, framesFailed = false, framesLoading = false;
     var flipActive = false, flipRaf = 0, flipT0 = 0, flipIdx = -1;
+    var MIN_START = 8;   // 前 8 张连续帧解码好就先开演；后续帧到了会自动把摆幅接长（慢网也不至于一直干等）
 
     function frameUrl(i) { return FRAME_DIR + 'gf_' + (i < 10 ? '0' + i : i) + FRAME_EXT; }
 
-    // 把 33 张图一次性建好、下载并解码；全部就绪之前仍然只显示静帧，绝不播到一半卡住。
-    // 只要有一张失败就保持静帧（不跳帧、不报错）。
+    // 把 33 张图一次性建好、下载并解码。前 8 张（0..7）连续就绪后先按这几张摆起来，
+    // 之后每多解出一张连续的下一帧（avail+1），摆幅就自动接长，直到 0→32→1 的完整摆钟。
+    // 网络慢时一点也不白等；某张失败就只用已经连上的那段前缀继续（一张都不够才回到静帧）。
     function loadFrames() {
       if (reduce || !frameBox || framesLoading || framesReady || framesFailed) return;
       framesLoading = true;
-      var left = FRAME_COUNT, bad = false;
-      function oneDone() {
-        left--;
-        if (left > 0 || bad) return;
-        framesLoading = false;
-        framesReady = true;
-        if (opened) startFlip();
+      function oneDone(k) {
+        if (decoded[k]) return;
+        decoded[k] = true;
+        while (avail < FRAME_COUNT && decoded[avail]) avail++;
+        if (avail >= FRAME_COUNT) framesReady = true;
+        if (opened && !reduce && !flipActive && avail >= MIN_START) startFlip();
       }
-      function oneBad() {
-        if (bad) return;
-        bad = true;
-        framesLoading = false;
+      function oneBad(k) {
         framesFailed = true;
       }
       for (var i = 0; i < FRAME_COUNT; i++) {
@@ -185,15 +184,15 @@
           im.draggable = false;
           im.decoding = 'async';
           im.setAttribute('aria-hidden', 'true');
-          im.addEventListener('error', oneBad);
+          im.addEventListener('error', function () { oneBad(k); });
           im.src = frameUrl(k);
           frameBox.appendChild(im);
           frames.push(im);
           var p = null;
           try { p = im.decode ? im.decode() : null; } catch (e) { p = null; }
-          if (p && p.then) p.then(oneDone, oneBad);
-          else if (im.complete && im.naturalWidth) oneDone();
-          else im.addEventListener('load', oneDone);
+          if (p && p.then) p.then(function () { oneDone(k); }, function () { oneBad(k); });
+          else if (im.complete && im.naturalWidth) oneDone(k);
+          else im.addEventListener('load', function () { oneDone(k); });
         })(i);
       }
     }
@@ -211,13 +210,17 @@
       // 以“第一次 rAF 的时间戳”为起点：它有时比 performance.now() 早几毫秒，
       // 直接相减会出现负的步数、开头闪一下末尾的帧，这里从根上避免。
       if (flipT0 < 0) flipT0 = now;
-      var s = Math.floor((now - flipT0) / FRAME_MS) % SEQ_LEN;
-      if (s < 0) s += SEQ_LEN;
-      showFlip(s < FRAME_COUNT ? s : SEQ_LEN - s);
+      // 摆幅用“当前连上的连续帧数 avail”算：0→avail-1→1；avail 增长时摆幅自然接长
+      var n = avail;
+      if (n < 2) { showFlip(0); flipRaf = requestAnimationFrame(flipStep); return; }
+      var len = n * 2 - 2;
+      var s = Math.floor((now - flipT0) / FRAME_MS) % len;
+      if (s < 0) s += len;
+      showFlip(s < n ? s : len - s);
       flipRaf = requestAnimationFrame(flipStep);
     }
     function startFlip() {
-      if (reduce || !opened || !framesReady || !frames.length) return;
+      if (reduce || !opened || avail < MIN_START || !frames.length) return;
       flipActive = true;
       flipIdx = -1;
       figure.classList.add('is-flip');
@@ -475,9 +478,9 @@
       root.style.cursor = '';
       S.stats = S.stats || {};
       S.stats.whaleOpened = (S.stats.whaleOpened || 0) + 1;
-      // 图片已经解码好 → 立刻从第 0 帧开始摆钟；还没好 → 先显示同一姿势的静帧并马上开始加载
+      // 已经解出前 8 张 → 立刻从第 0 帧开始摆钟；还不够 → 先显示同一姿势的静帧并马上开始加载
       if (!reduce && !framesReady && !framesLoading && !framesFailed) loadFrames();
-      if (framesReady) startFlip();
+      if (avail >= MIN_START) startFlip();
       requestAnimationFrame(function () {
         requestAnimationFrame(function () { if (opened) root.classList.add('is-visible'); });
       });
@@ -513,7 +516,7 @@
       if (!opened) return;
       // 切到后台就停表，回来重新从第 0 帧开始（静帧一直垫在底下，不会黑屏）
       if (document.hidden) { if (flipActive) stopFlip(); }
-      else if (framesReady && !flipActive) startFlip();
+      else if (avail >= MIN_START && !flipActive) startFlip();
     });
 
     return {
@@ -523,12 +526,13 @@
       hitTest: hitFigure,
       // 动画可用 / 正在翻页 / 当前第几帧：给回归测试与以后排查用
       fxRunning: function () { return !!(fx && fx.running); },
-      animated: function () { return !!(framesReady && !reduce); },
+      animated: function () { return !!(avail >= MIN_START && !reduce); },
       flip: {
         count: FRAME_COUNT,
         active: function () { return flipActive; },
         index: function () { return flipIdx; },
         ready: function () { return framesReady; },
+        available: function () { return avail; },
         failed: function () { return framesFailed; }
       }
     };
