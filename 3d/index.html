@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2a76dd">
-  <title>鲸鱼小岛 · 3D 初版地图（网页小世界）</title>
+  <title>鲸鱼小岛 · 3D 地图 v0.5.0（网页小世界）</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
       <span class="pill__dot" aria-hidden="true"></span>
       <span class="pill__strong">鲸鱼小岛</span>
       <span class="pill__sep" aria-hidden="true"></span>
-      <span class="pill__soft">网页小世界 · 3D 初版</span>
+      <span class="pill__soft">网页小世界 · 3D 地图 v0.5.0</span>
     </div>
     <div class="pill pill--tag">
       <span class="tag__sun" aria-hidden="true">☀</span>
@@ -40,6 +40,8 @@
     <button class="zoombtn" id="zoomOut" type="button" aria-label="拉远镜头" title="拉远（−）">－</button>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <!-- 3D 小岛上那只 Q 版鱼鱼的碎碎念气泡（默认藏着，由 whale-speech.js 叫出来） -->
+  <div class="whale-speech" id="whaleSpeech" role="status" aria-live="polite" hidden><span id="whaleSpeechText"></span></div>
 
   <div id="loading" class="loading" role="status" aria-live="polite">
     <div class="loading__cloud"></div>
@@ -78,5 +80,7 @@
   <script src="js/vegetation.js"></script>
   <script src="js/structures.js"></script>
   <script src="js/main.js"></script>
+  <!-- Q 版鱼鱼的几句台词气泡（跟着她头顶走） -->
+  <script src="js/whale-speech.js"></script>
 </body>
 </html>

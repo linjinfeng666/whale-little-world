@@ -355,10 +355,12 @@ button.pill--follow.is-on .follow__dot {
   object-fit: contain;
   object-position: 50% 100%;
   background: transparent;
-  filter: drop-shadow(0 16px 26px rgba(12, 40, 78, .20));
+  /* 不在播放中的 <video> 上加滤镜/阴影：每帧重绘滤镜在手机上很贵，会掉帧 */
 }
-.grown__video { opacity: 0; transition: opacity .28s ease; }
-.grown__figure.is-video .grown__video { opacity: 1; }
+/* 静帧 ↔ 视频是“就地硬切”（同一姿势、同一位置、都不透明），不再做透明度淡入，
+   免得切换的那一瞬间整只立绘半透明、让后面的小岛透出来 */
+.grown__video { visibility: hidden; }
+.grown__figure.is-video .grown__video { visibility: visible; }
 .grown__figure.is-video .grown__still { visibility: hidden; }
 .grown__video[hidden],
 .grown__still[hidden] { display: none; }
@@ -399,4 +401,52 @@ body.grown-open .toast { opacity: 0 !important; pointer-events: none !important;
 
 @media (prefers-reduced-motion: reduce) {
   .grown, .grown__figure, .grown__video, .grown__hint, .hud, .zoomctl { transition: none !important; }
+}
+
+/* ---------------------------------------------------------
+   3D 小岛上那只 Q 版鱼鱼的碎碎念气泡（位置由 whale-speech.js 跟着她头顶算）
+   --------------------------------------------------------- */
+.whale-speech {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 14;
+  max-width: min(70vw, 320px);
+  margin: 0;
+  padding: 9px 15px 10px;
+  border-radius: 16px;
+  background: rgba(255, 252, 246, .94);
+  color: #24365a;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: .02em;
+  text-align: center;
+  box-shadow: 0 8px 22px rgba(12, 40, 78, .20), inset 0 0 0 1.5px rgba(255, 255, 255, .85);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 2px)) scale(.94);
+  transform-origin: 50% 100%;
+  transition: opacity .22s ease, transform .28s cubic-bezier(.2, .9, .3, 1.2);
+  will-change: transform, opacity;
+}
+.whale-speech::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 13px;
+  height: 13px;
+  background: rgba(255, 252, 246, .94);
+  border-radius: 3px;
+  transform: translateX(-50%) rotate(45deg);
+  z-index: -1;
+}
+.whale-speech.is-show { opacity: 1; transform: translate(-50%, calc(-100% - 12px)) scale(1); }
+.whale-speech[hidden] { display: none; }
+@media (max-width: 640px) {
+  .whale-speech { font-size: 13px; padding: 8px 13px 9px; max-width: min(78vw, 290px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .whale-speech { transition: none; }
 }

@@ -7,6 +7,8 @@
 (function (S) {
   'use strict';
 
+  S.VERSION = '0.5.0';   // 与仓库根目录 VERSION、CHANGELOG.md 对应
+
   var canvas = document.getElementById('world');
   var loading = document.getElementById('loading');
   var hintBar = document.getElementById('hintBar');
@@ -561,10 +563,23 @@
   var elapsed = 0;
   var frames = 0;
   var fpsT = 0;
+  var worldPend = 0;   // 长大版立绘展开时，攒着没画的时间
 
   function frame() {
     requestAnimationFrame(frame);
-    var dt = Math.min(0.06, clock.getDelta());
+    var raw = Math.min(0.06, clock.getDelta());
+    var dt;
+    if (S.grownShow && S.grownShow.isOpen && S.grownShow.isOpen()) {
+      // 长大版立绘展开期间，把 3D 小岛的渲染降到约 30 帧，把性能让给立绘；
+      // 世界的时间照常按真实流逝累计（不慢放、不跳），收回后立刻恢复满帧。
+      worldPend += raw;
+      if (worldPend < 1 / 31) return;
+      dt = Math.min(0.09, worldPend);
+      worldPend = 0;
+    } else {
+      dt = Math.min(0.09, raw + worldPend);
+      worldPend = 0;
+    }
     elapsed += dt;
 
     // 镜头顺滑地追上目标值
