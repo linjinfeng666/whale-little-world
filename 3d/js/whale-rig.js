@@ -35,6 +35,7 @@
     var turnLoops = 1;
     var actionStartedAt = 0;
     var history = [];
+    var suspended = false;   // v0.6.0：长大版展开期间把 Q 版动作视频也停掉（世界都不画了，没必要再解码它们）
 
     // ---------- 静态首帧（占位 / 兜底 / 减少动态时长期显示） ----------
     var phTex = new THREE.TextureLoader().load(opts.still);
@@ -125,7 +126,7 @@
 
     function attemptPlay(st) {
       var v = st.video;
-      if (!v || st.failed) return;
+      if (!v || st.failed || suspended) return;
       try {
         if (v.readyState >= 1) v.currentTime = 0;
       } catch (e) {}
@@ -241,7 +242,7 @@
     }
 
     function resume() {
-      if (!animated) return;
+      if (!animated || suspended) return;
       if (pending && pending.video && pending.video.paused && !pending.failed) attemptPlay(pending);
       else if (booted && cur && cur.video && cur.video.paused && !fade) {
         var p = cur.video.play();
@@ -249,6 +250,18 @@
       } else if (!booted) {
         boot();
       }
+    }
+
+    // 长大版看板娘展开时，Q 版鱼鱼被盖在身后、小岛也停止重绘：把她的动作视频一并暂停，
+    // 别让 720×720 的透明 VP9 还在后台白白解码。收回后再从原来的动作继续。
+    function suspend() {
+      suspended = true;
+      states.forEach(function (s) { if (s.video && !s.video.paused) { try { s.video.pause(); } catch (e) {} } });
+    }
+    function unsuspend() {
+      if (!suspended) return;
+      suspended = false;
+      resume();
     }
 
     function update(dt) {
@@ -334,6 +347,8 @@
       select: select,
       skipTo: skipTo,
       boot: boot,
+      suspend: suspend,
+      unsuspend: unsuspend,
       pickRandom: pickRandom,
       history: history,
       getActive: function () { return cur ? { id: cur.id, label: cur.label, placeholder: !!cur.placeholder } : null; },

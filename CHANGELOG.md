@@ -1,7 +1,33 @@
 # 更新记录 · CHANGELOG
 
-版本号写在仓库根目录的 [VERSION](VERSION) 里，每逢发布打一个带注释的 Git 标签（`v0.3.0` → `v0.4.0` → `v0.5.0` …）。
+版本号写在仓库根目录的 [VERSION](VERSION) 里，每逢发布打一个带注释的 Git 标签（`v0.3.0` → `v0.4.0` → `v0.5.0` → `v0.6.0` …）。
 线上地址：2D 首页 <https://linjinfeng666.github.io/whale-little-world/> ｜ 3D 地图 <https://linjinfeng666.github.io/whale-little-world/3d/>
+
+## [v0.6.0] · 2026-12-31 · 真帧翻页：修手机卡顿与衣服色块
+
+**背景**：v0.5.0 在手机实测“会明显卡顿，转身时衣服色块不自然”。本地解码 `grown.webm` 逐帧对照原始抠像帧确认：衣服上的平涂色块来自 `minterpolate` 合成出来的中间帧（MCI 块效应）；卡顿来自手机软解 60fps 带 alpha 的 VP9 + 全屏粒子 + 后台 30fps 小岛 + Q 版动作视频仍在decode。
+
+**重做长大版立绘动画：33 张原片真实帧的 WebP 翻页（不再用视频、不再补帧）**
+- 选源视频开头的原始帧 0–32（33 张）：眯眼笑 → 睁眼、左右轻摆、抬手、裙摆发丝跟着晃——动作比原来的“慢速抬手”更完整生动。
+- 抠像仍用 `matte3 + matte4` 实心算法（内孔补暗部、不影响衣服细节），新脚本 `tools/pipeline/matte_grown_frames.py` 输出到 `out6/`；33 帧全部“封闭透明像素 = 0”。
+- `tools/pipeline/build_flipbook.py`：Lanczos 缩到 **480×854** → **WebP q82**（`gf_00.webp … gf_32.webp`，合计 2,029,724 B）+ 首帧静图 `grown-still.webp`（72,166 B）；`3d/assets/grown/` 共 34 个文件 2,101,890 B。**删除 `grown.webm`**。
+- `grown-show.js` 重写播放：`#grownFrames` 里 33 个 `<img class="grown__frame">` 全部预加载并 `decode()`（进岛后空闲时后台开始；全部就绪才开演，任何一张失败/减少动态→只显静帧）；每帧 `visibility` 硬切；**时间驱动的 30 步/秒摆钟**（`0→32→1`，64 步 ≈ 2.13s；60Hz 每帧停 2 次刷新、120Hz 停 4 次，节奏均匀）；切后台停表、回来从第 0 帧重来。
+- `COVER` 命中剪影按新首帧重新生成（4561 个 1）；`mkmask.py` 默认输入改为 `out6/f_0000.png`。
+- 新调试 API：`SW3D.grownShow.animated()`、`SW3D.grownShow.flip.{count,active,index,ready,failed}`；移除 `videoSupported`。
+
+**展开期间让路：小岛停画、Q 版视频暂停、粒子减半**
+- `main.js`：看板娘展开时 3D 小岛**彻底停止重绘**（删除 v0.5 的 `worldPend` 30fps 陪跑），画面冻结在最后一帧作背景；世界时间停住，收回后接着走；每渲染一帧记 `S.stats.worldFrames`。
+- `whale-rig.js` 新增 `suspend() / unsuspend()`：展开期间暂停 Q 版鱼鱼的透明动作视频（不再后台解码），并挡住 pointerdown/touchstart 的自动 `resume`；由 `main.js` 主循环按展开状态翻转统一调用，收回恢复。
+- 粒子：手机 DPR 上限 1.5→**1.25**（桌面 2→1.5）；气泡 13→**约 10–11**，星星 20→**约 13–14**；重绘 60→**30 次/秒**（累计 dt 积分，速度不变）；去掉较贵的 `lighter` 加色混合。
+
+**测试**（headless Edge，只证功能不证真机帧率；`.work/adult/test_flip.mjs`）
+- 桌面 1440×900：33 张预解码就绪；采样 2.4s 切换 73 次、33 个帧号全覆盖、步长仅 ±1、平均 33.2ms/步；点身体不关、透明角/Esc 关、重开正常；展开期间 `worldFrames` 不增长、Q 版视频 0 个在播；收回后恢复；34 个 grown 请求全 200；无控制台错误。
+- 手机视口 390×844@2.25 触摸：切换 72 次/33 帧、平均 33.3ms/步；交互/暂停/恢复同上。
+- `prefers-reduced-motion`：0 张帧被创建或下载（只有静图 1 个请求）、只显静帧、粒子关闭。
+
+**文档**：新增 [docs/技术存档/08-v0.6.0-真帧翻页与性能修复.md](docs/技术存档/08-v0.6.0-真帧翻页与性能修复.md)；00 总览、04 角色、05 管线、07 测试顶部加版本说明；`tools/pipeline/` 新增 `matte_grown_frames.py`、`build_flipbook.py`，`mkmask.py` 改读新首帧，README 更新。v0.5 的补帧/视频脚本留作历史。
+
+**已知边界**：真机帧率待主人手机实测；480×854 比 576×1024 略软但细节干净；33 张解码位图约占 54MB 内存；如仍卡可把帧缩到 432×768 或减少帧数（改 `build_flipbook.py` 参数重出，前端代码不用动）。
 
 ## [v0.5.0] · 2026-12-31 · 实心立绘、顺滑循环与存档
 

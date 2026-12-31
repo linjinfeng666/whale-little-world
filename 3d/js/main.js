@@ -7,7 +7,7 @@
 (function (S) {
   'use strict';
 
-  S.VERSION = '0.5.0';   // 与仓库根目录 VERSION、CHANGELOG.md 对应
+  S.VERSION = '0.6.0';   // 与仓库根目录 VERSION、CHANGELOG.md 对应
 
   var canvas = document.getElementById('world');
   var loading = document.getElementById('loading');
@@ -563,23 +563,26 @@
   var elapsed = 0;
   var frames = 0;
   var fpsT = 0;
-  var worldPend = 0;   // 长大版立绘展开时，攒着没画的时间
+  var grownWasOpen = false;   // 上一帧看板娘是否展开（用来在开/关的那一帧暂停、恢复 Q 版鱼鱼的动作视频）
 
   function frame() {
     requestAnimationFrame(frame);
     var raw = Math.min(0.06, clock.getDelta());
-    var dt;
-    if (S.grownShow && S.grownShow.isOpen && S.grownShow.isOpen()) {
-      // 长大版立绘展开期间，把 3D 小岛的渲染降到约 30 帧，把性能让给立绘；
-      // 世界的时间照常按真实流逝累计（不慢放、不跳），收回后立刻恢复满帧。
-      worldPend += raw;
-      if (worldPend < 1 / 31) return;
-      dt = Math.min(0.09, worldPend);
-      worldPend = 0;
-    } else {
-      dt = Math.min(0.09, raw + worldPend);
-      worldPend = 0;
+    var grownOpen = !!(S.grownShow && S.grownShow.isOpen && S.grownShow.isOpen());
+    if (grownOpen !== grownWasOpen) {
+      grownWasOpen = grownOpen;
+      // 展开：Q 版鱼鱼的动作视频也暂停（她的 rAF 还在走，但世界已经停止重绘，她看不见了）；
+      // 收回：恢复她原来的动作，世界接着画。无论从哪条路径开/关（点击、Esc、脚本调用）都在这里统一处理。
+      if (grownOpen) { if (whaleRig && whaleRig.suspend) whaleRig.suspend(); }
+      else if (whaleRig && whaleRig.unsuspend) whaleRig.unsuspend();
     }
+    if (grownOpen) {
+      // v0.6.0：长大版立绘展开期间，3D 小岛彻底停止重绘（不再以 30 帧“陪跑”）。
+      // 画面就冻结在点开前的最后一帧当背景，省下的 GPU/CPU 全留给立绘的翻页和粒子；
+      // 世界时间也一起停住，收回后从停住的地方继续，镜头和鱼鱼不会瞬移。
+      return;
+    }
+    var dt = Math.min(0.09, raw);
     elapsed += dt;
 
     // 镜头顺滑地追上目标值
@@ -608,6 +611,7 @@
     if (S.Structures && S.Structures.update) S.Structures.update(elapsed, dt);
 
     renderer.render(scene, camera);
+    S.stats.worldFrames = (S.stats.worldFrames || 0) + 1;   // 已绘制的小岛帧数（回归测试用来确认展开期间真的停了）
 
     frames++;
     if (elapsed - fpsT > 0.5) {

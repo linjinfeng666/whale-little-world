@@ -339,7 +339,8 @@ button.pill--follow.is-on .follow__dot {
 }
 .grown.is-visible .grown__figure { opacity: 1; transform: none; }
 .grown__still,
-.grown__video,
+.grown__frames,
+.grown__frame,
 .grown__fx {
   position: absolute;
   inset: 0;
@@ -351,18 +352,19 @@ button.pill--follow.is-on .follow__dot {
   user-select: none;
 }
 .grown__still,
-.grown__video {
+.grown__frame {
   object-fit: contain;
   object-position: 50% 100%;
   background: transparent;
-  /* 不在播放中的 <video> 上加滤镜/阴影：每帧重绘滤镜在手机上很贵，会掉帧 */
+  /* 不在立绘上加滤镜/阴影：每帧重绘滤镜在手机上很贵，会掉帧 */
 }
-/* 静帧 ↔ 视频是“就地硬切”（同一姿势、同一位置、都不透明），不再做透明度淡入，
-   免得切换的那一瞬间整只立绘半透明、让后面的小岛透出来 */
-.grown__video { visibility: hidden; }
-.grown__figure.is-video .grown__video { visibility: visible; }
-.grown__figure.is-video .grown__still { visibility: hidden; }
-.grown__video[hidden],
+/* v0.6.0 真帧翻页：33 张原片帧全部叠在同一位置，任何时刻只让其中一张 visibility:visible。
+   全部预先解码好，切页只是改两个 class —— 不用 <video>、不跑视频解码器、没有合成插帧。
+   切换是“就地硬切”（同一位置、同一大小），不做透明度淡入，免得整只立绘半透明让小岛透出来。 */
+.grown__frame { visibility: hidden; }
+.grown__frame.is-on { visibility: visible; }
+/* 翻页动画一旦开始，垫在下面的静帧就藏起来：不然她往左/右摆时，会从新姿势旁边露出旧姿势的边 */
+.grown__figure.is-flip .grown__still { visibility: hidden; }
 .grown__still[hidden] { display: none; }
 
 /* 她展开的时候，小岛的操作胶囊/缩放按钮先淡出（免得压在裙摆上、看着能点其实点不到）；
@@ -400,7 +402,7 @@ body.grown-open .toast { opacity: 0 !important; pointer-events: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grown, .grown__figure, .grown__video, .grown__hint, .hud, .zoomctl { transition: none !important; }
+  .grown, .grown__figure, .grown__hint, .hud, .zoomctl { transition: none !important; }
 }
 
 /* ---------------------------------------------------------
