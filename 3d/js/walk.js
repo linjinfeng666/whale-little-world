@@ -22,21 +22,24 @@
   var PLAZA = MAP.landmarks.stoneCircle;
   var MOON = MAP.landmarks.moonIsland;
   var PLAZA_R = PLAZA.r - 0.04, PLAZA_Y = PLAZA.top + 0.13;
-  var MOON_RMAX = MOON.r - 0.05, MOON_RMIN = 0.80, MOON_Y = MOON.top + 0.05;
+  var MOON_RMAX = MOON.r - 0.05;
+  var BRIDGE_ARCH = 0.30;          // 和 structures.js 里的桥拱保持同一个数
 
   // 能站的种类编码
   var OUT = 0, LAND = 1, WATER = 2, BLOCK = 3, BRIDGE = 4, PLAZA_K = 5, MOON_K = 6;
   var KIND_NAME = ['雾外（暂未开放）', '草地', '水面', '被挡住', '木桥', '圆形石台', '月池小岛'];
 
   // ---------- 木桥：和 structures.js 用同一套中心线、长度、朝向 ----------
-  var bridges = MAP.bridges.map(function (b) {
+  // 月池小桥只是装饰（月池小岛太小，站不下 4.2 的鱼鱼），不参与寻路；其余四座桥按新的长宽同步
+  var bridges = MAP.bridges.filter(function (b) { return !b.decorative; }).map(function (b) {
     var ax = Math.cos(b.rot), az = Math.sin(b.rot);           // 桥 local +X 在世界里的方向
     var e0x = b.x - ax * b.length * 0.5, e0z = b.z - az * b.length * 0.5;
     var e1x = b.x + ax * b.length * 0.5, e1z = b.z + az * b.length * 0.5;
     var e0 = land.heightAt(e0x, e0z), e1 = land.heightAt(e1x, e1z);
     var yA = e0 + 0.09, yB = e1 + 0.09;
     if (b.name === '月池小桥') { yA = e0 + 0.07; yB = MOON.top - 0.015; }
-    return { name: b.name, x: b.x, z: b.z, L: b.length, W: b.width, ax: ax, az: az, yA: yA, yB: yB, half: b.width * 0.5 - 0.045 };
+    // 寻路只认桥正中间 2.1 宽的一条带（鱼鱼总是沿中线过桥），桥面两侧的格子仍按下面的地形/水面判断
+    return { name: b.name, x: b.x, z: b.z, L: b.length, W: b.width, ax: ax, az: az, yA: yA, yB: yB, half: Math.min(b.width * 0.5 - 0.045, 0.62) };
   });
 
   function bridgeAt(x, z) {
@@ -54,7 +57,14 @@
     return null;
   }
   function bridgeDeckY(br) {
-    return lerp(br.b.yA, br.b.yB, br.t) + 0.15 * Math.sin(Math.PI * br.t) + 0.035;
+    return lerp(br.b.yA, br.b.yB, br.t) + BRIDGE_ARCH * Math.sin(Math.PI * br.t) + 0.065;
+  }
+  // 桥面底下是水面/低洼地的区段（桥真正的"跨水段"）。桥头搭在岸上的那几排格子仍按普通桥面处理，不做强制居中。
+  function bridgeSpanAt(x, z) {
+    var br = bridgeAt(x, z);
+    if (!br) return null;
+    var deck = bridgeDeckY(br);
+    return land.heightAt(x, z) < deck - 0.32 ? br : null;
   }
 
   // ---------- 圆形拼花石台上的三根矮石柱（不挡东侧入口） ----------
@@ -79,20 +89,14 @@
   }
   (function () {
     var lm = MAP.landmarks.cottage, c = Math.cos(lm.rot), s = Math.sin(lm.rot);
-    // 小屋：屋顶投影 + 墙基，向四周放 0.08 的余量
-    obstacles.push({ type: 'rect', name: '小屋', x: lm.x, z: lm.z, rot: lm.rot, hw: 2.06, hd: 1.66 });
-    // 门口石阶：local (-0.42, +1.67)
-    var sx = lm.x + c * (-0.42) + s * 1.67, sz = lm.z - s * (-0.42) + c * 1.67;
-    obstacles.push({ type: 'rect', name: '门前台阶', x: sx, z: sz, rot: lm.rot, hw: 0.56, hd: 0.30 });
-    circleObstacle('风车', MAP.landmarks.windmill.x, MAP.landmarks.windmill.z, 1.62);
-    circleObstacle('红信箱', MAP.landmarks.mailbox.x, MAP.landmarks.mailbox.z, 0.38);
-    circleObstacle('老橘树树干', -6.8, 4.2, 0.58);
-    circleObstacle('老榕树树根', -8.6, -12.6, 0.95);
-    circleObstacle('松树', -1.8, -18.4, 0.32);
-    circleObstacle('松树', 2.8, -19.2, 0.32);
-    circleObstacle('松树', 8.6, -16.7, 0.32);
-    circleObstacle('松树', -4.6, -17.0, 0.32);
-    obstacles.push({ type: 'rect', name: '长椅', x: -8.35, z: 11.62, rot: 0.12, hw: 0.98, hd: 0.50 });
+    // 小屋放大 2.2 倍：屋顶半宽 4.38、半深 3.50、门口石阶探到前面 4.25；四面再留 1.0 的余量，
+    // 鱼鱼走到墙边/台阶前就会停下，不会让立牌插进墙里
+    obstacles.push({ type: 'rect', name: '小屋', x: lm.x, z: lm.z, rot: lm.rot, hw: 1.99 * 2.2 + 1.0, hd: 1.93 * 2.2 + 1.0 });
+    circleObstacle('风车', MAP.landmarks.windmill.x, MAP.landmarks.windmill.z, 1.52 * 2.2 + 2.15);
+    circleObstacle('红信箱', MAP.landmarks.mailbox.x, MAP.landmarks.mailbox.z, 0.26 * 2.2 + 2.15);
+    circleObstacle('老橘树树干', -9.6, 8.0, 0.36 * 1.5 * 1.8 + 2.3);
+    circleObstacle('老榕树树根', -8.6, -12.6, 3.4);
+    obstacles.push({ type: 'rect', name: '长椅', x: -8.35, z: 11.62, rot: 0.12, hw: 0.98 * 2.2 + 0.8, hd: 0.50 * 2.2 + 0.8 });
     for (var i = 0; i < pillars.length; i++) circleObstacle('石台石柱', pillars[i].x, pillars[i].z, pillars[i].r);
   })();
 
@@ -130,8 +134,8 @@
     }
     var mx = x - MOON.x, mz = z - MOON.z, mr2 = mx * mx + mz * mz;
     if (mr2 <= MOON_RMAX * MOON_RMAX) {
-      if (mr2 >= MOON_RMIN * MOON_RMIN) { _res.kind = MOON_K; _res.hit = null; return _res; }
-      _res.kind = BLOCK; _res.hit = { name: '月池小岛树池' }; return _res;
+      // 月池小岛放大后做成纯装饰的池塘小岛，鱼鱼不再走上去（树池和树干会穿模）
+      _res.kind = BLOCK; _res.hit = { name: '月池小岛' }; return _res;
     }
     var blk = obstacleAt(x, z);
     if (blk) { _res.kind = BLOCK; _res.hit = blk; return _res; }
@@ -140,7 +144,7 @@
     _res.kind = LAND; _res.hit = null; return _res;
   }
   function kindAt(x, z) { return classify(x, z).kind; }
-  function isWalkableKind(k) { return k === LAND || k === BRIDGE || k === PLAZA_K || k === MOON_K; }
+  function isWalkableKind(k) { return k === LAND || k === BRIDGE || k === PLAZA_K; }
   function isWalkable(x, z) { return isWalkableKind(classify(x, z).kind); }
 
   // 脚底高度：桥面 / 石台 / 月池小岛 / 草地。没在可站区域时退回地形高度。
@@ -149,8 +153,6 @@
     if (br) return bridgeDeckY(br);
     var px = x - PLAZA.x, pz = z - PLAZA.z;
     if (px * px + pz * pz <= PLAZA_R * PLAZA_R) return PLAZA_Y;
-    var mx = x - MOON.x, mz = z - MOON.z, mr2 = mx * mx + mz * mz;
-    if (mr2 <= MOON_RMAX * MOON_RMAX && mr2 >= MOON_RMIN * MOON_RMIN) return MOON_Y;
     return land.heightAt(x, z);
   }
 
@@ -333,9 +335,24 @@
     var steps = Math.max(1, Math.ceil(len / 0.07));
     for (var i = 1; i <= steps; i++) {
       var t = i / steps;
-      if (!isWalkable(ax + dx * t, az + dz * t)) return false;
+      var px = ax + dx * t, pz = az + dz * t;
+      if (!isWalkable(px, pz) && !bridgeDeckAt(px, pz)) return false;
     }
     return true;
+  }
+
+  // 整块桥面（含两侧宽出来的桥板）：只用来校验"人在桥面上"和最后把路线收拢到桥中线，
+  // 不让 A* 把桥面当捷径乱穿。
+  function bridgeDeckAt(x, z) {
+    for (var k = 0; k < bridges.length; k++) {
+      var b = bridges[k];
+      var dx = x - b.x, dz = z - b.z;
+      var u = dx * b.ax + dz * b.az;
+      if (u < -b.L * 0.5 - 0.01 || u > b.L * 0.5 + 0.01) continue;
+      var v = -dx * b.az + dz * b.ax;
+      if (Math.abs(v) <= b.W * 0.5 - 0.06) return { k: k, b: b, u: u, v: v, t: clamp((u + b.L * 0.5) / b.L, 0, 1) };
+    }
+    return null;
   }
 
   function pathLength(points) {
@@ -357,6 +374,71 @@
       out.push(raw[far]); a = far;
     }
     return out;
+  }
+
+  // 把穿过桥面的那一段折线改成：到最近的桥头 → 贴着桥中线走到另一头 → 再下桥。
+  // 这样不管 A* 从哪个方向碰到桥，鱼鱼都会从桥头规规矩矩走中线，立牌不会从栏杆侧面穿出去。
+  function enforceBridgeCenter(pts) {
+    if (!pts || pts.length < 2) return pts;
+    var samples = [];
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i], b = pts[i + 1];
+      var d = Math.hypot(b.x - a.x, b.z - a.z);
+      var n = Math.max(1, Math.ceil(d / 0.2));
+      for (var s = 0; s < n; s++) {
+        var t = s / n;
+        samples.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      }
+    }
+    samples.push({ x: pts[pts.length - 1].x, z: pts[pts.length - 1].z });
+    var out = [];
+    var idx = 0;
+    while (idx < samples.length) {
+      var di = bridgeDeckAt(samples[idx].x, samples[idx].z);
+      if (!di) { out.push(samples[idx]); idx++; continue; }
+      var j = idx;
+      while (j + 1 < samples.length) {
+        var dj = bridgeDeckAt(samples[j + 1].x, samples[j + 1].z);
+        if (!dj || dj.k !== di.k) break;
+        j++;
+      }
+      var br = bridges[di.k];
+      var atStart = idx === 0, atEnd = j === samples.length - 1;
+      var lIn = bridgeDeckAt(samples[idx].x, samples[idx].z);
+      var lOut = bridgeDeckAt(samples[j].x, samples[j].z);
+      var half = br.L * 0.5;
+      function pushCenter(u) { out.push({ x: br.x + br.ax * u, z: br.z + br.az * u }); }
+      if (atStart && atEnd) {
+        // 起点和终点都在同一座桥上：直接沿中线走过去
+        var ua = clamp(lIn.u, -half, half), ub = clamp(lOut.u, -half, half);
+        var nn = Math.max(1, Math.ceil(Math.abs(ub - ua) / 0.4));
+        for (var q = 0; q <= nn; q++) pushCenter(ua + (ub - ua) * q / nn);
+      } else if (atStart) {
+        // 起点就在桥面上：从起点 u 收到中线，再走到出口那一头
+        var u0 = clamp(lIn.u, -half, half);
+        var e0 = lOut.u >= 0 ? half : -half;
+        var n0 = Math.max(1, Math.ceil(Math.abs(e0 - u0) / 0.4));
+        for (var q0 = 0; q0 <= n0; q0++) pushCenter(u0 + (e0 - u0) * q0 / n0);
+      } else {
+        var eIn = lIn.u >= 0 ? half : -half;
+        var eOut = atEnd ? (lOut.u >= 0 ? half : -half) : (lOut.u >= 0 ? half : -half);
+        var n1 = Math.max(1, Math.ceil(Math.abs(eOut - eIn) / 0.4));
+        for (var q1 = 0; q1 <= n1; q1++) pushCenter(eIn + (eOut - eIn) * q1 / n1);
+        if (atEnd) {
+          // 终点在桥面上/桥头：最后一段直走到真正的目标点
+          var lastP = out[out.length - 1];
+          var endP = samples[j];
+          if (Math.hypot(endP.x - lastP.x, endP.z - lastP.z) > 0.01) out.push(endP);
+        }
+      }
+      idx = j + 1;
+    }
+    var ded = [out[0]];
+    for (var k = 1; k < out.length; k++) {
+      var lp = ded[ded.length - 1];
+      if (Math.hypot(out[k].x - lp.x, out[k].z - lp.z) > 0.005) ded.push(out[k]);
+    }
+    return ded;
   }
 
   // 核心：从 (sx,sz) 到 (tx,tz) 的路线。返回 {ok, points, ...}。
@@ -397,7 +479,7 @@
     for (var k = 0; k < cells.length; k++) {
       var idx = cells[k], ci = idx % NX, cj = (idx - ci) / NX;
       var px = cellX(ci), pz = cellZ(cj);
-      var br = bridgeAt(px, pz);
+      var br = bridgeSpanAt(px, pz);
       if (br) {
         var u = clamp(br.u, -br.b.L * 0.5, br.b.L * 0.5);
         px = br.b.x + br.b.ax * u; pz = br.b.z + br.b.az * u;
@@ -411,11 +493,12 @@
     for (var r = 1; r < raw.length; r++) { var lp = raw2[raw2.length - 1]; if (Math.hypot(raw[r].x - lp.x, raw[r].z - lp.z) > 1e-4) raw2.push(raw[r]); }
     if (raw2.length === 1) raw2.push({ x: dest.x, z: dest.z });
     var pts = smoothPath(raw2);
+    pts = enforceBridgeCenter(pts);
     // 保险：简化后的每段直线必须全线可走；若不通过，退回未拉直的格子路线
     var valid = true;
     for (var v = 1; v < pts.length; v++) { if (!lineClear(pts[v - 1].x, pts[v - 1].z, pts[v].x, pts[v].z)) { valid = false; break; } }
     if (!valid) {
-      pts = raw2; valid = true;
+      pts = enforceBridgeCenter(raw2); valid = true;
       for (var v2 = 1; v2 < pts.length; v2++) { if (!lineClear(pts[v2 - 1].x, pts[v2 - 1].z, pts[v2].x, pts[v2].z)) { valid = false; break; } }
     }
     if (!valid) return { ok: false, reason: 'not-clear', clickKind: clickKind, dest: dest, points: null };
@@ -444,12 +527,23 @@
     };
   }
 
+  // 植被（树、灌木）在 vegetation.js 里按布局生成后，把它们的"挡路圆"交进来再重新烘焙一次网格
+  function addObstacles(extra) {
+    if (!extra || !extra.length) return;
+    for (var i = 0; i < extra.length; i++) {
+      var o = extra[i];
+      if (o && isFinite(o.x) && isFinite(o.z) && isFinite(o.r) && o.r > 0) obstacles.push({ type: 'circle', name: o.name || '植被', x: o.x, z: o.z, r: o.r });
+    }
+  }
+  function rebuild() { build(); }
+
   S.Walk = {
     KIND_NAME: KIND_NAME, KINDS: { OUT: OUT, LAND: LAND, WATER: WATER, BLOCK: BLOCK, BRIDGE: BRIDGE, PLAZA: PLAZA_K, MOON: MOON_K },
     CELL: CELL, X0: X0, Z0: Z0, NX: NX, NZ: NZ, WALK_RADIUS: WALK_R, CENTER: CENTER,
     kindAt: kindAt, isWalkable: isWalkable, surfaceHeight: surfaceHeight,
     nearestWalkable: nearestWalkable, route: route, lineClear: lineClear,
     report: report, bridges: bridges, obstacles: obstacles, pillars: pillars,
+    addObstacles: addObstacles, rebuild: rebuild, BRIDGE_ARCH: BRIDGE_ARCH,
     // 调试/测试接口
     _dbg: { state: state, comp: comp, cellY: cellY, cellX: cellX, cellZ: cellZ, startComp: startComp, obstacles: obstacles, bridgeAt: bridgeAt }
   };

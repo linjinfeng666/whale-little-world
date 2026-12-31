@@ -62,6 +62,21 @@
   var _n = S.mulberry32(9911);
   function rnd(a, b) { return a + (b - a) * _n(); }
 
+  // ---------- 放大比例 ----------
+  // 看板娘从 2.17 长到 4.2（约 1.94 倍），树、灌木、花草也跟着放大 2 倍才协调。
+  // 树冠整体抬高：最低的叶团离地不低于 CLEAR_LOW，鱼鱼（4.2 高）能从树冠下面走过，头不会扎进叶子。
+  var K = 2.0;
+  var CLEAR_LOW = 5.15;
+  var _obst = null;              // 生成植被时把"挡路圆"记下来，最后交给 walk.js 重新烘焙寻路网格
+  // 老橘树 / 老榕树是逐点写死的老代码，用一个临时"锚点缩放"变换统一放大
+  var _xf = null;
+  function xfP(p) {
+    if (!_xf) return p;
+    var k = _xf.k;
+    return [_xf.x + (p[0] - _xf.x) * k, _xf.y + (p[1] - _xf.y) * k, _xf.z + (p[2] - _xf.z) * k];
+  }
+  function xfS(v) { return _xf ? v * _xf.k : v; }
+
   // ---------- 基础几何（都转成非索引，方便逐顶点上色） ----------
   function nonIndexed(g) { return g.index ? g.toNonIndexed() : g; }
   var G_BLOB_BIG = nonIndexed(new THREE.IcosahedronGeometry(1, 2));
@@ -87,6 +102,7 @@
 
   // 一段木头：从 p0 到 p1，底半径 r0、顶半径 r1（通过缩放锥形圆柱）
   function addLimb(acc, p0, p1, r0, r1, tone) {
+    p0 = xfP(p0); p1 = xfP(p1); r0 = xfS(r0); r1 = xfS(r1);
     var a = new THREE.Vector3().fromArray(p0), b = new THREE.Vector3().fromArray(p1);
     var dir = b.clone().sub(a);
     var len = dir.length();
@@ -102,6 +118,11 @@
 
   // 一团树冠
   function addBlob(palName, cx, cy, cz, rx, ry, rz, shade, jitter) {
+    if (_xf) {
+      var k0 = _xf.k;
+      cx = _xf.x + (cx - _xf.x) * k0; cy = _xf.y + (cy - _xf.y) * k0; cz = _xf.z + (cz - _xf.z) * k0;
+      rx *= k0; ry *= k0; rz *= k0;
+    }
     var pal = PAL[palName];
     var base, light;
     if (shade === 'light') { base = pal[2]; light = pal[3]; }
@@ -140,15 +161,19 @@
   function puffTree(x, z, palette, height, opts) {
     opts = opts || {};
     var y0 = opts.y0 !== undefined ? opts.y0 : S.land.heightAt(x, z) - 0.06;
-    var H = height;
+    var H = height * K;
     var leanA = rnd(0, Math.PI * 2), lean = rnd(0.0, 0.12) * H;
     var lx = Math.cos(leanA) * lean, lz = Math.sin(leanA) * lean;
+    var R = H * 0.30;
+    // 树冠最低点原本约在 0.432H：不够 5.15 就整体往上抬，树干跟着接长（树冠下能走人，不穿模）
+    var lift = Math.max(0, CLEAR_LOW - 0.432 * H);
+    var cy = y0 + H * 0.72 + lift;
 
-    // 树干：两大段带点弯
+    // 树干：两大段带点弯，一直长进树冠里
     var r = H * 0.062 + 0.035;
     var p0 = [x, y0, z];
-    var p1 = [x + lx * 0.35, y0 + H * 0.34, z + lz * 0.35];
-    var p2 = [x + lx * 0.8, y0 + H * 0.62, z + lz * 0.8];
+    var p1 = [x + lx * 0.35, y0 + H * 0.34 + lift * 0.45, z + lz * 0.35];
+    var p2 = [x + lx * 0.8, cy - H * 0.08, z + lz * 0.8];
     addLimb(accWood, p0, p1, r * 1.25, r * 0.9);
     addLimb(accWood, p1, p2, r * 0.92, r * 0.6);
     // 两条小枝丫，把树冠撑开
@@ -157,8 +182,7 @@
     addLimb(accWood, p1, [p1[0] - Math.cos(branchA + 0.5) * H * 0.2, p1[1] + H * 0.14, p1[2] - Math.sin(branchA + 0.5) * H * 0.2], r * 0.45, r * 0.22);
 
     // 树冠：一大团主体 + 周围一圈 + 顶上几团
-    var cx = x + lx, cy = y0 + H * 0.72, cz = z + lz;
-    var R = H * 0.30;
+    var cx = x + lx, cz = z + lz;
     // 底部深色团垫底
     for (var b = 0; b < 3; b++) {
       var ba = b / 3 * 6.28 + rnd(-0.3, 0.3);
@@ -197,10 +221,15 @@
         addFruit(fx, fy, fz, fs);
       }
     }
+    if (_obst && !opts.noObst) _obst.push({ x: x, z: z, r: r * 1.35 + 2.3, name: '云朵树' });
     return { cx: cx, cy: cy, cz: cz, R: R };
   }
 
   function addFruit(x, y, z, r) {
+    if (_xf) {
+      var kf = _xf.k;
+      x = _xf.x + (x - _xf.x) * kf; y = _xf.y + (y - _xf.y) * kf; z = _xf.z + (z - _xf.z) * kf; r *= kf;
+    }
     var col = C('#ff9a3d'), hi = C('#ffd166');
     var m = compose(x, y, z, new THREE.Quaternion(), r, r, r);
     accFruit.addColored(G_TINY, m, function (lx, ly) {
@@ -211,6 +240,7 @@
   // ---------- 树形 2：老橘树（地标，树干粗、树冠大、挂满橘子） ----------
   function oldOrangeTree(x, z) {
     var y0 = S.land.heightAt(x, z) - 0.08;
+    _xf = { x: x, y: y0, z: z, k: 1.8 };       // 老橘树整体放大 1.8 倍（树冠已经很大，再大就会盖住石台）
     var H = 5.6;
     var r = 0.36;
     var pts = [[x, y0, z], [x - 0.22, y0 + 1.0, z + 0.08], [x - 0.05, y0 + 2.0, z - 0.1], [x + 0.25, y0 + 3.0, z - 0.18]];
@@ -256,11 +286,14 @@
       var fz = cz + Math.sin(fa) * Math.cos(fe) * fr;
       addFruit(fx, fy, fz, 0.15 + rngF() * 0.07);
     }
+    if (_obst) _obst.push({ x: x, z: z, r: 0.36 * 1.5 * 1.8 + 2.3, name: '老橘树' });
+    _xf = null;
   }
 
   // ---------- 树形 3：老榕树（后山左肩，伞一样的大绿冠） ----------
   function oldGreenTree(x, z) {
     var y0 = S.land.heightAt(x, z) - 0.1;
+    _xf = { x: x, y: y0, z: z, k: 1.5 };       // 老榕树本来就很大，放大 1.5 倍刚好撑住后山左肩
     var r = 0.44;
     var pts = [[x, y0, z], [x + 0.35, y0 + 1.1, z + 0.1], [x + 0.2, y0 + 2.1, z - 0.15], [x - 0.25, y0 + 3.3, z - 0.25]];
     addLimb(accWood, pts[0], pts[1], r * 1.65, r * 1.1);
@@ -302,20 +335,24 @@
       var top = cy + 0.2, len = 2.3 + rngR() * 1.6;
       addLimb(accWood, [bx, top, bz], [bx + (rngR() - 0.5) * 0.25, top - len, bz + (rngR() - 0.5) * 0.2], 0.05, 0.025, 'dark');
     }
+    if (_obst) _obst.push({ x: x, z: z, r: 0.44 * 1.65 * 1.5 + 2.3, name: '老榕树' });
+    _xf = null;
   }
 
   // ---------- 树形 4：松 / 杉（层层小伞，做后山的高低起伏） ----------
   function pineTree(x, z, palette, height) {
     var y0 = S.land.heightAt(x, z) - 0.08;
-    var H = height;
-    addLimb(accWood, [x, y0, z], [x, y0 + H * 0.5, z], H * 0.06, H * 0.04);
+    var H = height * K;
+    // 底层伞沿原本最低约 0.17H：不够 5.15 就把整叠树冠往上抬，树干接长
+    var lift = Math.max(0, CLEAR_LOW - 0.17 * H);
+    addLimb(accWood, [x, y0, z], [x, y0 + lift + H * 0.56, z], H * 0.06, H * 0.04);
     var pal = PAL[palette];
     var tiers = 4;
     for (var i = 0; i < tiers; i++) {
       var t = i / (tiers - 1);
       var rad = H * (0.30 - 0.17 * t);
       var th = H * (0.30 - 0.05 * t);
-      var cy = y0 + H * (0.32 + 0.5 * t);
+      var cy = y0 + lift + H * (0.32 + 0.5 * t);
       var base = pal[i === 0 ? 0 : 1], light = pal[i === tiers - 1 ? 3 : 2];
       var q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd(0, 6.28), 0));
       var m = compose(x, cy, z, q, rad, th, rad);
@@ -325,6 +362,7 @@
         return S.mixRgb(base, light, 0.2 + 0.65 * u);
       });
     }
+    if (_obst) _obst.push({ x: x, z: z, r: H * 0.06 + 2.35, name: '松树' });
   }
 
   // ---------- 树形 4b：外围草甸上的简版云朵树 ----------
@@ -349,12 +387,13 @@
   function puffTreeLow(x, z, palette, height, opts) {
     opts = opts || {};
     var y0 = opts.y0 !== undefined ? opts.y0 : S.land.heightAt(x, z) - 0.12;
-    var H = height;
+    var H = height * 1.9;                       // 外围林带也放大（稍小一点，1.9 倍），树冠同样抬高
     var leanA = rnd(0, Math.PI * 2), lean = rnd(0.0, 0.1) * H;
     var lx = Math.cos(leanA) * lean, lz = Math.sin(leanA) * lean;
+    var lift = Math.max(0, CLEAR_LOW - 0.432 * H);
     var r = H * 0.052 + 0.045;
-    var p1 = [x + lx * 0.35, y0 + H * 0.42, z + lz * 0.35];
-    var p2 = [x + lx * 0.85, y0 + H * 0.70, z + lz * 0.85];
+    var p1 = [x + lx * 0.35, y0 + H * 0.42 + lift * 0.45, z + lz * 0.35];
+    var p2 = [x + lx * 0.85, y0 + H * 0.70 + lift - H * 0.08, z + lz * 0.85];
     addLimb(accWood, [x, y0 - 0.1, z], p1, r * 1.35, r * 0.88);
     addLimb(accWood, p1, p2, r * 0.88, r * 0.5);
     // 两根简化的撑枝
@@ -362,7 +401,7 @@
     addLimb(accWood, p1, [p1[0] + Math.cos(ba) * H * 0.2, p1[1] + H * 0.14, p1[2] + Math.sin(ba) * H * 0.2], r * 0.5, r * 0.25, 'dark');
     addLimb(accWood, p1, [p1[0] - Math.cos(ba + 0.6) * H * 0.18, p1[1] + H * 0.12, p1[2] - Math.sin(ba + 0.6) * H * 0.18], r * 0.45, r * 0.22, 'dark');
 
-    var cx = x + lx, cy = y0 + H * 0.72, cz = z + lz;
+    var cx = x + lx, cy = y0 + H * 0.72 + lift, cz = z + lz;
     var R = H * 0.31;
     // 底部深色团
     for (var b = 0; b < 3; b++) {
@@ -387,6 +426,7 @@
       addBlobLow(palette, cx + Math.cos(ta) * td, cy + R * rnd(0.52, 0.8), cz + Math.sin(ta) * td,
         tr, tr * rnd(0.72, 0.86), tr, 'light', rnd(0.99, 1.05));
     }
+    if (_obst) _obst.push({ x: x, z: z, r: r * 1.35 + 2.3, name: '林带树' });
     return { cx: cx, cy: cy, cz: cz, R: R };
   }
 
@@ -404,96 +444,85 @@
   // ---------- 场景摆放 ----------
   V.buildVegetation = function () {
     _n = S.mulberry32(20261230);
+    _xf = null;
     var group = new THREE.Group();
     group.name = 'vegetation';
     var map = S.MAP;
+    var obstaclesV = [];
+    _obst = obstaclesV;
+    var lmV = map.landmarks;
+    var HC = Math.cos(lmV.cottage.rot), HS = Math.sin(lmV.cottage.rot);
+    // 小屋按 2.2 倍放大后的占地（含门口台阶）：用来让灌木、花、草避开屋子和新地标
+    function houseDistV(x, z, pad) {
+      var dx = x - lmV.cottage.x, dz = z - lmV.cottage.z;
+      var lx = dx * HC - dz * HS, lz = dx * HS + dz * HC;
+      var pd = pad || 0;
+      var ox = Math.max(0, Math.abs(lx) - (1.99 * 2.2 + pd));
+      var oz = Math.max(0, lz - (1.93 * 2.2 + pd), -lz - (1.59 * 2.2 + pd));
+      return Math.hypot(ox, oz);
+    }
+    function millDistV(x, z) { return Math.hypot(x - lmV.windmill.x, z - lmV.windmill.z); }
+    function bridgeDistV(x, z, b) {
+      var c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z;
+      var u = dx * c + dz * s, v = -dx * s + dz * c;
+      return Math.hypot(Math.max(0, Math.abs(u) - b.length / 2), Math.max(0, Math.abs(v) - b.width / 2));
+    }
+    function benchDistV(x, z) {
+      var c = Math.cos(0.12), s = Math.sin(0.12), dx = x + 8.35, dz = z - 11.62;
+      var lx = dx * c - dz * s, lz = dx * s + dz * c;
+      return Math.hypot(Math.max(0, Math.abs(lx) - 0.98 * 2.2), Math.max(0, Math.abs(lz) - 0.50 * 2.2));
+    }
+    var pathCacheV = map.paths.map(function (p) { return { w: p.width * 0.8, pts: S.sampleCurve(p.pts, 0.8) }; });
+    function pathDistV(x, z) {
+      var best = 1e9;
+      for (var pi = 0; pi < pathCacheV.length; pi++) {
+        var pts = pathCacheV[pi].pts, w = pathCacheV[pi].w;
+        for (var k = 1; k < pts.length; k++) {
+          var ax = pts[k - 1][0], az = pts[k - 1][1], bx = pts[k][0], bz = pts[k][1];
+          var dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+          var t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t));
+          var d = Math.hypot(x - (ax + dx * t), z - (az + dz * t)) - w;
+          if (d < best) best = d;
+        }
+      }
+      return best;
+    }
+    function trunkClear(x, z, pad) {
+      for (var oi = 0; oi < obstaclesV.length; oi++) {
+        var o = obstaclesV[oi];
+        // 障碍半径里含 2.3 的"鱼鱼半宽"余量，这里只按树干本身的粗细再留一点空
+        if (Math.hypot(x - o.x, z - o.z) < (o.r - 2.3) + (pad || 0)) return false;
+      }
+      return true;
+    }
 
-    // === 树：按区域手摆，和控制点对过地形 ===
-    // 后山
+    // === 树：按 2 倍放大后重新疏过（2026-12-31 重排）===
+    // 每片林只留一两棵大树，树冠抬高到 5.15 以上、两两不重叠；树干会被 walk.js 记成圆形障碍。
+    // 后山左肩的老榕 + 山顶风车 + 右坡青柠；原来挤在风车周围、会碰到转动帆叶的小树全部挪走。
     oldGreenTree(-8.6, -12.6);
-    pineTree(-1.8, -18.4, 'emerald', 4.6);
-    pineTree(2.8, -19.2, 'green', 4.0);
-    pineTree(8.6, -16.7, 'emerald', 4.3);
-    pineTree(-4.6, -17.0, 'teal', 3.6);
-
-    puffTree(-1.2, -13.9, 'gold', 3.7);
-    puffTree(4.6, -15.3, 'orange', 4.0, { fruits: 6 });
-    puffTree(6.9, -15.8, 'red', 3.6);
-    puffTree(-4.8, -15.2, 'scarlet', 3.3);
-
-    // 水源台地边
-    puffTree(-4.7, -10.6, 'pink', 3.5);
-    puffTree(8.0, -10.2, 'gold', 3.1);
-    puffTree(9.4, -16.3, 'orange', 3.4, { fruits: 5 });
-
+    puffTree(15.5, -15.0, 'lime', 3.8);
     // 左后 · 橘林台地
     puffTree(-19.2, -4.1, 'red', 4.0);
-    puffTree(-17.0, -2.4, 'orange', 4.3, { fruits: 8 });
-    puffTree(-15.2, -3.9, 'gold', 3.5);
-    puffTree(-19.8, -1.9, 'orange', 3.6, { fruits: 6 });
-    puffTree(-18.1, -5.2, 'scarlet', 3.6);
-    puffTree(-15.2, -2.1, 'orange', 3.0, { fruits: 4 });
-    puffTree(-16.7, -1.0, 'gold', 3.1);
-    puffTree(-20.9, -3.4, 'green', 3.1);
-
-    // 右后 · 红林台地
-    puffTree(18.6, -6.1, 'red', 4.1);
-    puffTree(20.8, -4.3, 'orange', 3.8, { fruits: 6 });
-    puffTree(16.9, -4.6, 'red', 3.5);
-    puffTree(21.0, -6.9, 'scarlet', 3.4);
-    puffTree(17.4, -6.2, 'gold', 3.1);
-    puffTree(21.4, -3.3, 'lime', 3.0);
-    puffTree(18.1, -2.9, 'gold', 3.0);
-
-    // 风车旁
-    puffTree(8.35, -11.4, 'gold', 3.0);
-    puffTree(13.4, -13.2, 'red', 3.2);
-    puffTree(7.6, -13.9, 'scarlet', 3.3);
-
-    // 左前 · 金叶台地
+    puffTree(-22.0, -12.0, 'orange', 3.0);
     puffTree(-21.6, 3.2, 'gold', 3.5);
-    puffTree(-22.9, 4.9, 'pink', 3.3);
-    puffTree(-19.9, 4.7, 'lemon', 3.1);
-    puffTree(-21.9, 5.6, 'orange', 3.2, { fruits: 5 });
-    puffTree(-20.2, 2.6, 'pink', 2.9);
-    puffTree(-23.5, 3.1, 'green', 2.8);
-
-    // 前左 · 樱花台地
-    puffTree(-7.4, 9.9, 'pink', 4.0);
-    puffTree(-9.2, 10.8, 'pink', 3.5);
-    puffTree(-5.9, 11.0, 'rose', 3.4);
-    puffTree(-8.6, 8.6, 'pink', 3.2);
-    puffTree(-6.0, 8.7, 'rose', 3.0);
-    puffTree(-10.2, 9.3, 'green', 2.9);
-    puffTree(-4.7, 10.2, 'gold', 2.8);
-
-    // 前右 · 翠绿台地
-    puffTree(17.4, 8.4, 'lime', 4.2);
-    puffTree(19.6, 8.0, 'green', 3.7);
-    puffTree(18.7, 6.0, 'gold', 3.3);
-    puffTree(16.4, 6.8, 'lime', 3.1);
-    puffTree(20.2, 6.6, 'orange', 3.0, { fruits: 4 });
-    puffTree(19.8, 8.9, 'pink', 2.8);
-
-    // 草甸上的散树
-    puffTree(11.5, 2.7, 'pink', 2.8);
-    puffTree(7.9, 8.0, 'lime', 3.0);
-    puffTree(-15.3, 0.3, 'gold', 3.3);
-    puffTree(-16.4, 12.4, 'orange', 3.4, { fruits: 6 });
     puffTree(-15.2, 1.5, 'lime', 3.0);
-    puffTree(-9.2, -3.0, 'lime', 3.0);
-    puffTree(-10.0, 6.9, 'rose', 3.0);
-    puffTree(1.4, 11.2, 'lime', 3.1);
-    puffTree(15.3, 12.4, 'lime', 3.5);
-    puffTree(13.8, 13.5, 'gold', 3.2);
-    puffTree(-1.4, 3.0, 'gold', 3.0);
-    puffTree(-12.6, 12.9, 'pink', 3.0);
+    // 右后 · 红林台地
+    puffTree(20.8, -4.3, 'orange', 3.8);
     puffTree(22.4, 1.9, 'rose', 2.8);
-    puffTree(4.0, -1.9, 'green', 2.7);
+    puffTree(16.25, 0.75, 'gold', 3.0);
+    // 右前 · 翠绿台地（原来在 17.4,8.4 的大青柠正挡着门前桥和石台的视线，去掉它，留下更靠边的青柠）
+    puffTree(24.5, 7.5, 'lime', 3.0);
+    puffTree(11.0, 4.5, 'lemon', 3.0);
+    // 左前 · 樱粉 / 金叶草甸
+    puffTree(-22.75, 12.75, 'pink', 3.8);
+    puffTree(-15.25, 18.75, 'rose', 3.8);
+    puffTree(-8.5, 16.8, 'rose', 3.0);
+    // 前坪右侧不再种树：留出开阔草坪，从南边看向小屋/门前桥时不会被大树挡镜头
 
-    // 地标老橘树 + 月池小岛上的金叶树
-    oldOrangeTree(-6.8, 4.2);
-    puffTree(map.landmarks.moonIsland.x, map.landmarks.moonIsland.z, 'lemon', 2.85, { y0: map.landmarks.moonIsland.top - 0.04, fruits: 4 });
+    // 地标老橘树：从石台旁往西挪到台地边（-9.6, 8.0），放大 1.8 倍——树冠不再盖住石台，也不挡从南边看石台的视线
+    oldOrangeTree(-9.6, 8.0);
+    // 月池小岛上的金叶树：小岛是装饰、不再让鱼鱼上去，树按小岛的比例略放大（5.4 高）
+    puffTree(map.landmarks.moonIsland.x, map.landmarks.moonIsland.z, 'lemon', 2.85 * 0.95, { y0: map.landmarks.moonIsland.top + 0.02, fruits: 4, noObst: true });
 
     // === 外围草甸的树：绕着核心区走出几片疏疏的林带，让落地后的世界有纵深 ===
     // 都用面数少一档的 puffTreeLow；位置由固定种子在每片林带里散开，避开溪流和池塘。
@@ -519,22 +548,24 @@
     var outerPlaced = [];
     clusters.forEach(function (cl) {
       var got = 0, tries = 0;
-      while (got < cl[2] && tries < 80) {
+      while (got < cl[2] && tries < 240) {
         tries++;
-        var oa = rngO() * 6.2832, orad = Math.sqrt(rngO()) * cl[6];
+        // 外围林带也随 2 倍大树散开：散布半径放大到 2.0 倍，树冠两两不叠
+        var oa = rngO() * 6.2832, orad = Math.sqrt(rngO()) * cl[6] * 2.0;
         var ox = cl[0] + Math.cos(oa) * orad, oz = cl[1] + Math.sin(oa) * orad;
-        if (S.land.islandD(ox, oz) < 1.06) continue;             // 不挤进核心区
+        if (S.land.islandD(ox, oz) < 1.09) continue;             // 不挤进核心区
         var oinfo = S.land.sample(ox, oz);
         if (oinfo.bank > 0.012) continue;                         // 离水边、溪流远一点
+        var oh = cl[4] + rngO() * (cl[5] - cl[4]);
+        var orc = 0.5 * (oh * 1.9) + 0.05;                       // 外围树冠半径（和 puffTreeLow 的 1.9 倍一致）
         var tooNear = false;
         for (var op = 0; op < outerPlaced.length; op++) {
-          if (Math.hypot(outerPlaced[op].x - ox, outerPlaced[op].z - oz) < 3.4) { tooNear = true; break; }
+          if (Math.hypot(outerPlaced[op].x - ox, outerPlaced[op].z - oz) < (orc + outerPlaced[op].rc) * 0.93) { tooNear = true; break; }
         }
         if (tooNear) continue;
         var opal = cl[3][Math.floor(rngO() * cl[3].length)];
-        var oh = cl[4] + rngO() * (cl[5] - cl[4]);
         puffTreeLow(ox, oz, opal, oh, { y0: oinfo.h - 0.16 });
-        outerPlaced.push({ x: ox, z: oz });
+        outerPlaced.push({ x: ox, z: oz, rc: orc });
         got++;
       }
     });
@@ -542,6 +573,10 @@
     [[-2.2, -35.2, 'emerald', 8.4], [4.8, -36.3, 'green', 7.4], [-8.4, -34.2, 'teal', 6.8], [11.0, -35.0, 'emerald', 7.8], [2.0, -39.5, 'teal', 7.0]].forEach(function (pp) {
       var pinf = S.land.sample(pp[0], pp[1]);
       if (pinf.bank > 0.012) return;
+      var prc = 0.34 * (pp[3] * 1.9) + 0.05;
+      for (var oq = 0; oq < outerPlaced.length; oq++) {
+        if (Math.hypot(outerPlaced[oq].x - pp[0], outerPlaced[oq].z - pp[1]) < (prc + outerPlaced[oq].rc) * 0.93) return;
+      }
       pineTree(pp[0], pp[1], pp[2], pp[3]);
     });
     // 外围草甸的灌木：低低的绿色小团，三五团挤在一起，只沿着林带外圈点缀；
@@ -556,13 +591,20 @@
       var obx = Math.cos(oba) * obr, obz = Math.sin(oba) * obr;
       var obi = S.land.sample(obx, obz);
       if (obi.d < 1.03 || obi.bank > 0.018) continue;   // 留在核心区外、别长到水里
-      var obs = 0.46 + rngOB() * 0.44;
+      var obs = (0.46 + rngOB() * 0.44) * 1.9;      // 外围灌木也放大 1.9 倍
       var obn = outerBushPal[Math.floor(rngOB() * outerBushPal.length)];
       var crowded = false;
       for (var oc = 0; oc < obPlaced.length; oc++) {
-        if (Math.hypot(obPlaced[oc].x - obx, obPlaced[oc].z - obz) < 3.0) { crowded = true; break; }
+        if (Math.hypot(obPlaced[oc].x - obx, obPlaced[oc].z - obz) < 5.4) { crowded = true; break; }
       }
       if (crowded) continue;
+      var obOur = obstaclesV;
+      var obInTree = false;
+      for (var ot = 0; ot < obOur.length; ot++) {
+        if (obOur[ot].name === '外围灌木') continue;
+        if (Math.hypot(obOur[ot].x - obx, obOur[ot].z - obz) < (obOur[ot].r - 2.3) + obs * 1.5 + 0.2) { obInTree = true; break; }
+      }
+      if (obInTree) continue;
       var obpal = PAL[obn];
       var qb0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rngOB() * 6.28, 0));
       // 主团 + 两团小一点的，互相咬合着长成一丛
@@ -570,6 +612,7 @@
       addRoundBlob(accCanopy[obn], obpal[0], obx + obs * 0.72, obi.h + obs * 0.24, obz + obs * 0.12, obs * 0.74, obs * 0.62, obs * 0.72, obpal[1], qb0);
       addRoundBlob(accCanopy[obn], obpal[1], obx - obs * 0.58, obi.h + obs * 0.28, obz + obs * 0.36, obs * 0.82, obs * 0.66, obs * 0.78, obpal[2], qb0);
       obPlaced.push({ x: obx, z: obz });
+      obstaclesV.push({ x: obx, z: obz, r: obs * 1.5 + 0.2, name: '外围灌木' });
     }
 
     // === 灌木：沿着草甸随机点，避开水面、路和房子 ===
@@ -579,25 +622,22 @@
     var tries = 0;
     function nearReserved(x, z, pad) {
       var lm = map.landmarks;
-      if (Math.hypot(x - lm.cottage.x, z - lm.cottage.z) < 3.0 + pad) return true;
-      if (Math.hypot(x - lm.stoneCircle.x, z - lm.stoneCircle.z) < lm.stoneCircle.r + 0.4) return true;
-      if (Math.hypot(x - lm.whale.x, z - lm.whale.z) < 1.6 + pad) return true;
-      if (Math.hypot(x - lm.windmill.x, z - lm.windmill.z) < 2.4) return true;
-      // 小路附近让一让
-      for (var p = 0; p < map.paths.length; p++) {
-        var pts = S.sampleCurve(map.paths[p].pts, 0.7);
-        for (var k = 0; k < pts.length; k++) {
-          if (Math.hypot(x - pts[k][0], z - pts[k][1]) < 0.95 + pad) return true;
-        }
-      }
-      // 桥头也避开
-      for (var b = 0; b < map.bridges.length; b++) {
+      if (houseDistV(x, z, 0.9 + pad) < 0.01) return true;                       // 屋子 + 门口台阶
+      if (Math.hypot(x - lm.stoneCircle.x, z - lm.stoneCircle.z) < lm.stoneCircle.r + 2.3 + pad) return true;  // 石台四周留出能走的圈
+      if (Math.hypot(x - lm.whale.x, z - lm.whale.z) < 2.0 + pad) return true;
+      if (millDistV(x, z) < 8.0 + pad) return true;                                // 风车基座 + 转动的帆叶
+      if (Math.hypot(x - lm.moonIsland.x, z - lm.moonIsland.z) < 3.2 + pad) return true;  // 月池小岛
+      if (pathDistV(x, z) < 1.0 + pad) return true;                               // 小路两边让一让
+      for (var b = 0; b < map.bridges.length; b++) {                               // 桥面和桥头
         var br = map.bridges[b];
-        if (Math.hypot(x - br.x, z - br.z) < br.length * 0.5 + 0.8) return true;
+        if (bridgeDistV(x, z, br) < (br.decorative ? 0.8 : 2.0) + pad) return true;
       }
+      if (benchDistV(x, z) < 0.9 + pad) return true;
+      if (Math.hypot(x - lm.mailbox.x, z - lm.mailbox.z) < 1.2 + pad) return true;
+      if (!trunkClear(x, z, 0.9 + pad)) return true;                              // 别贴着树干长
       return false;
     }
-    while (bushes.length < 78 && tries < 4000) {
+    while (bushes.length < 26 && tries < 8000) {
       tries++;
       var bx = (rng() * 2 - 1) * 26.5, bz = (rng() * 2 - 1) * 21.0;
       var info = S.land.sample(bx, bz);
@@ -607,13 +647,13 @@
       if (nearReserved(bx, bz, 0.3)) continue;
       var ok = true;
       // 贴着台地边缘/树脚/水边长最自然：偏好在台地边上
-      if (bushes.some(function (b) { return Math.hypot(b.x - bx, b.z - bz) < 1.1; })) ok = false;
+      if (bushes.some(function (b) { return Math.hypot(b.x - bx, b.z - bz) < (b.s + 0.35) * 1.55; })) ok = false;
       if (!ok) continue;
       var h = info.h;
       var pal = bushPal[Math.floor(rng() * bushPal.length)];
       // 绿灌木居多，彩色的偶尔点缀
       if (rng() < 0.45) pal = ['green', 'lime', 'mint'][Math.floor(rng() * 3)];
-      var s = 0.42 + rng() * 0.46;
+      var s = (0.42 + rng() * 0.46) * 1.75;          // 灌木放大 1.75 倍（比树略小，免得挡路）
       bushes.push({ x: bx, z: bz, pal: pal, s: s });
     }
     // 几处指定灌木：小屋、池塘、长椅旁
@@ -624,7 +664,11 @@
       // 指定的位置若恰好在水里就跳过
       var inf = S.land.sample(b[0], b[1]);
       if (inf.bank > 0.2 || inf.h < 1.3) return;
-      bushes.push({ x: b[0], z: b[1], pal: b[2], s: b[3] });
+      if (houseDistV(b[0], b[1], 1.0) < 0.01 || millDistV(b[0], b[1]) < 8.0 || !trunkClear(b[0], b[1], 0.8)) return;
+      if (Math.hypot(b[0] - lmV.stoneCircle.x, b[1] - lmV.stoneCircle.z) < lmV.stoneCircle.r + 2.4) return;
+      if (pathDistV(b[0], b[1]) < 1.1 || benchDistV(b[0], b[1]) < 1.0) return;
+      for (var fb = 0; fb < map.bridges.length; fb++) if (bridgeDistV(b[0], b[1], map.bridges[fb]) < 2.1) return;
+      bushes.push({ x: b[0], z: b[1], pal: b[2], s: b[3] * 1.75 });
     });
     bushes.forEach(function (b) {
       var y = S.land.heightAt(b.x, b.z) + b.s * 0.5;
@@ -634,6 +678,8 @@
       if ((b.x * 13 + b.z * 7) % 2 > 1) {
         addSmallBlob(accCanopy[b.pal], pal[2], b.x + b.s * 0.6, y - b.s * 0.1, b.z + b.s * 0.2, b.s * 0.7, b.s * 0.6, b.s * 0.7, pal[3]);
       }
+      // 灌木也挡路：鱼鱼会绕着灌木丛走，不会从叶团里穿过去
+      obstaclesV.push({ x: b.x, z: b.z, r: b.s * 1.5 + 0.2, name: '灌木' });
     });
 
     // === 草丛：小小的叶片簇，铺在空地上 ===
@@ -648,9 +694,9 @@
       var baseCol = grassPal[Math.floor(rng() * grassPal.length)], tipCol = grassPal[Math.floor(rng() * grassPal.length)];
       var blades = 3 + Math.floor(rng() * 3);
       for (var bl = 0; bl < blades; bl++) {
-        var ba = rng() * 6.28, bh = 0.22 + rng() * 0.3, lean = 0.18 + rng() * 0.28;
+        var ba = rng() * 6.28, bh = (0.22 + rng() * 0.3) * 2.0, lean = 0.18 + rng() * 0.28;
         var qb = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-0.3, 0.3) + Math.cos(ba) * lean, rng() * 6, Math.sin(ba) * lean * 0.6));
-        var m = compose(gx + Math.cos(ba) * 0.09, gi.h + bh * 0.5 - 0.02, gz + Math.sin(ba) * 0.09, qb, 0.05 + rng() * 0.025, bh, 0.05 + rng() * 0.025);
+        var m = compose(gx + Math.cos(ba) * 0.18, gi.h + bh * 0.5 - 0.03, gz + Math.sin(ba) * 0.18, qb, (0.05 + rng() * 0.025) * 2.0, bh, (0.05 + rng() * 0.025) * 2.0);
         accGrass.addColored(G_CONE, m, (function (bcol, tcol, bh2) {
           return function (lx, ly) {
             var tt = S.clamp(ly + 0.5, 0, 1);
@@ -670,16 +716,29 @@
       [8.9, -3.6, 1.1], [6.0, 0.2, 0.9], [1.6, -3.3, 0.9], [-0.9, 5.4, 1.0], [16.0, 4.0, 0.8],
       [-11.9, -5.8, 0.7], [4.9, 12.0, 1.2], [-6.2, 15.0, 1.0], [11.2, 10.8, 0.8], [19.4, 10.6, 1.0]
     ];
+    // 花、草不往屋子/风车/桥面/灌木丛里长（否则会从地板、桥板里冒出来）
+    function flowerBlocked(x, z) {
+      if (houseDistV(x, z, 0.6) < 0.01) return true;
+      if (millDistV(x, z) < 7.3) return true;
+      if (pathDistV(x, z) < 0.05) return true;
+      for (var fb = 0; fb < map.bridges.length; fb++) if (bridgeDistV(x, z, map.bridges[fb]) < 0.5) return true;
+      if (benchDistV(x, z) < 0.2) return true;
+      if (Math.hypot(x - lmV.mailbox.x, z - lmV.mailbox.z) < 0.7) return true;
+      if (!trunkClear(x, z, 0.2)) return true;
+      for (var bi = 0; bi < bushes.length; bi++) { if (Math.hypot(x - bushes[bi].x, z - bushes[bi].z) < bushes[bi].s * 1.45) return true; }
+      return false;
+    }
     patches.forEach(function (pt, pi) {
       var pal = flowerPals[pi % flowerPals.length];
-      var n = 7 + Math.floor(rng() * 10);
+      var n = 14 + Math.floor(rng() * 20);
       for (var i = 0; i < n; i++) {
-        var a = rng() * 6.28, r = Math.sqrt(rng()) * pt[2];
+        var a = rng() * 6.28, r = Math.sqrt(rng()) * pt[2] * 1.35;
         var fx = pt[0] + Math.cos(a) * r, fz = pt[1] + Math.sin(a) * r;
         var inf = S.land.sample(fx, fz);
         if (inf.bank > 0.12 || inf.d > 0.86 || inf.h < 1.3) continue;
+        if (flowerBlocked(fx, fz)) continue;
         var usePal = rng() < 0.25 ? flowerPals[Math.floor(rng() * flowerPals.length)] : pal;
-        addFlowerBlossom(usePal, fx, inf.h + 0.11 + rng() * 0.12, fz, 0.075 + rng() * 0.055);
+        addFlowerBlossom(usePal, fx, inf.h + 0.22 + rng() * 0.24, fz, (0.075 + rng() * 0.055) * 2.0);
       }
     });
     // 近景的手捧花：小屋前、看板娘脚边、长椅旁
@@ -689,12 +748,13 @@
     heroSpots.forEach(function (s) {
       var inf = S.land.sample(s[0], s[1]);
       if (inf.bank > 0.15) return;
-      addFlowerBlossom(s[2], s[0], inf.h + 0.28, s[1], 0.13);
+      if (flowerBlocked(s[0], s[1])) return;
+      addFlowerBlossom(s[2], s[0], inf.h + 0.56, s[1], 0.26);
       for (var k = 0; k < 2; k++) {
-        addFlowerBlossom(s[2], s[0] + (rng() - 0.5) * 0.35, inf.h + 0.19 + rng() * 0.1, s[1] + (rng() - 0.5) * 0.35, 0.09);
+        addFlowerBlossom(s[2], s[0] + (rng() - 0.5) * 0.7, inf.h + 0.38 + rng() * 0.2, s[1] + (rng() - 0.5) * 0.7, 0.18);
       }
       // 两片叶子
-      var m = compose(s[0] + 0.12, inf.h + 0.1, s[1] + 0.05, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, rng() * 3, 0.7)), 0.16, 0.04, 0.09);
+      var m = compose(s[0] + 0.24, inf.h + 0.2, s[1] + 0.1, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, rng() * 3, 0.7)), 0.32, 0.08, 0.18);
       accGrass.addColored(G_TINY, m, function () { return C('#6db757'); });
     });
 
@@ -707,7 +767,7 @@
     pads.forEach(function (pd, idx) {
       var col = idx % 2 ? C('#5bb46a') : C('#6cc274'), hi = C('#9adf86');
       var q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, rngL() * 6.28));
-      var m = compose(pd[0], pond.wy + 0.03 + idx * 0.001, pd[1], q, pd[2], pd[2], 1);
+      var m = compose(pd[0], pond.wy + 0.03 + idx * 0.004, pd[1], q, pd[2] * 1.45, pd[2] * 1.45, 1);
       accPad.addColored(padGeo, m, function (lx, ly, lz, nx, ny, nz) {
         return S.mixRgb(col, hi, S.clamp(Math.abs(lx) * 2.5 + idx * 0.08, 0, 1) * 0.5 + 0.15);
       });
@@ -718,19 +778,20 @@
       for (var p = 0; p < 6; p++) {
         var a = p / 6 * 6.28 + li;
         var q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.cos(a) * 0.55, a, Math.sin(a) * 0.55));
-        var m = compose(lo[0] + Math.cos(a) * lo[2] * 0.55, pond.wy + 0.10, lo[1] + Math.sin(a) * lo[2] * 0.55, q, lo[2] * 0.95, lo[2] * 0.34, lo[2] * 0.5);
+        var lk = 1.5;
+        var m = compose(lo[0] + Math.cos(a) * lo[2] * lk * 0.55, pond.wy + 0.10 * lk, lo[1] + Math.sin(a) * lo[2] * lk * 0.55, q, lo[2] * lk * 0.95, lo[2] * lk * 0.34, lo[2] * lk * 0.5);
         accFlower.pink.addColored(G_BLOB_SMALL, m, function (lx, ly) {
           return S.mixRgb(pal[1], pal[3], S.clamp(ly * 0.5 + 0.6, 0, 1));
         });
       }
       // 黄色花心
-      var mc = compose(lo[0], pond.wy + 0.14, lo[1], new THREE.Quaternion(), lo[2] * 0.36, lo[2] * 0.3, lo[2] * 0.36);
+      var mc = compose(lo[0], pond.wy + 0.14 * 1.5, lo[1], new THREE.Quaternion(), lo[2] * 0.36 * 1.5, lo[2] * 0.3 * 1.5, lo[2] * 0.36 * 1.5);
       accFlower.lemon.addColored(G_TINY, mc, function () { return C('#ffe066'); });
     });
     // 镜湖靠岸的几片浮叶
     [[-0.9, -8.2, 0.26], [-0.3, -7.95, 0.22], [5.35, -8.25, 0.25]].forEach(function (pd, idx) {
       var q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, idx * 1.3));
-      var m = compose(pd[0], 2.75 + 0.025, pd[1], q, pd[2], pd[2], 1);
+      var m = compose(pd[0], 2.75 + 0.03 + idx * 0.004, pd[1], q, pd[2] * 1.45, pd[2] * 1.45, 1);
       accPad.addColored(padGeo, m, function (lx, ly) { return S.mixRgb(C('#5bb46a'), C('#9adf86'), S.clamp(Math.abs(lx) * 2.0, 0, 1) * 0.5); });
     });
 
@@ -746,16 +807,16 @@
       if (rh > pond.wy - 0.05 && rh < pond.wy + 0.55 && (rI % 3 !== 0)) reeds.push([rx0, rz0, rh]);
     }
     reeds.forEach(function (rd) {
-      var hgt = 0.55 + rngL() * 0.45;
-      addLimb(accWood, [rd[0], rd[2] - 0.03, rd[1]], [rd[0] + (rngL() - 0.5) * 0.16, rd[2] + hgt, rd[1] + (rngL() - 0.5) * 0.16], 0.028, 0.018);
+      var hgt = (0.55 + rngL() * 0.45) * 2.0;
+      addLimb(accWood, [rd[0], rd[2] - 0.05, rd[1]], [rd[0] + (rngL() - 0.5) * 0.32, rd[2] + hgt, rd[1] + (rngL() - 0.5) * 0.32], 0.052, 0.034);
       // 棕色蒲棒
-      var tx = rd[0] + (rngL() - 0.5) * 0.08, tz = rd[1] + (rngL() - 0.5) * 0.08;
-      var mc = compose(tx, rd[2] + hgt - 0.06, tz, new THREE.Quaternion(), 0.055, 0.17, 0.055);
+      var tx = rd[0] + (rngL() - 0.5) * 0.16, tz = rd[1] + (rngL() - 0.5) * 0.16;
+      var mc = compose(tx, rd[2] + hgt - 0.12, tz, new THREE.Quaternion(), 0.10, 0.31, 0.10);
       accFruit.addColored(G_LIMB, mc, function () { return C('#8b5a3c'); });
     });
 
     // === 把所有累加器变成真正的网格 ===
-    var leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    var leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     var woodMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     Object.keys(accCanopy).forEach(function (k) {
       if (!accCanopy[k].pos.length) return;
@@ -774,6 +835,9 @@
     }
 
     V.group = group;
+    V.obstacles = obstaclesV;
+    _obst = null;
+    _xf = null;
     return group;
   };
 

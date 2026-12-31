@@ -37,7 +37,7 @@
   scene.fog = new THREE.Fog(new THREE.Color(fogCfg.color), fogCfg.near, fogCfg.far);
   S.scene = scene;
 
-  var camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 1.5, 800);
+  var camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.6, 800);
   S.camera = camera;
 
   // ---------- 灯光：参考图那种暖阳晒在彩色小岛上的感觉 ----------
@@ -48,10 +48,11 @@
   sun.position.set(-32, 52, 26);
   sun.target.position.set(0, 1.0, -2.0);
   sun.castShadow = true;
+  // 树、风车、小屋都放大了：阴影相机覆盖范围跟着放大，不然高处的树冠和风车帆投不下影子
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -35; sun.shadow.camera.right = 35;
-  sun.shadow.camera.top = 35; sun.shadow.camera.bottom = -35;
-  sun.shadow.camera.near = 8; sun.shadow.camera.far = 140;
+  sun.shadow.camera.left = -50; sun.shadow.camera.right = 50;
+  sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+  sun.shadow.camera.near = 8; sun.shadow.camera.far = 190;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.05;
   scene.add(sun); scene.add(sun.target);
@@ -84,13 +85,18 @@
     var structs = S.Structures.buildStructures();
     scene.add(structs);
   }
+  // 树木和灌木也放大了：把它们的位置交给 walk.js 当作"挡路圆"，重新烘焙一次可走网格
+  if (S.Walk && S.Vegetation && S.Vegetation.obstacles) {
+    S.Walk.addObstacles(S.Vegetation.obstacles);
+    S.Walk.rebuild();
+  }
   // 点地面时优先看得到的东西：水面、木桥桥面、石台、小屋……比只点“地形下面的底”准
   var pickables = [terrain];
   if (typeof water !== 'undefined' && water) pickables.push(water);
   if (typeof structs !== 'undefined' && structs) pickables.push(structs);
 
-  // ---------- 看板娘：一张跟着镜头转的小立牌，现在会走过小岛了 ----------
-  var whale = null, whaleBlob = null, whaleMat = null, whaleBaseTex = null, mirrorTex = null;
+  // ---------- 看板娘：四种动作随机切换的小鲸鱼立牌 ----------
+  var whale = null, whaleRig = null, whaleBlob = null;
   var player = {
     x: 0, z: 0, visY: 0, dir: 1, moving: false, path: null, wp: 0, dest: null,
     speed: 3.6, steps: 0
@@ -98,47 +104,45 @@
   S.player = player;
   S.stats = { fps: 0 };
 
-  if (S.whaleStill) {
-    var lm = S.MAP.landmarks.whale;
-    var wy = S.Walk.surfaceHeight(lm.x, lm.z);
-    var tex = new THREE.TextureLoader().load(S.whaleStill);
-    whaleBaseTex = tex;
-    var mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.12, depthWrite: true, fog: false });
-    whaleMat = mat;
-    whale = new THREE.Sprite(mat);
-    whale.center.set(0.5, 0.0);
-    whale.scale.set(2.2, 2.17, 1);
-    whale.position.set(lm.x, wy + 0.03, lm.z);
-    whale.renderOrder = 5;
-    scene.add(whale);
+  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  var lm = S.MAP.landmarks.whale;
+  var wy = S.Walk.surfaceHeight(lm.x, lm.z);
+  if (S.whaleStill && S.createWhaleRig) {
+    // 什么时候启用动作视频：
+    //  · 不能是“减少动态效果”偏好；
+    //  · 浏览器要支持带透明通道的 WebM（Edge / Chrome / Firefox 桌面版可以；纯 Safari 不行，退回静态首帧）；
+    //  · 页面要经 http(s) 打开（file:// 下视频贴图会被浏览器当成跨源、传不上 WebGL；双击直接打开仍能看静态立牌）。
+    var whaleAnimated = false;
+    if (!reducedMotion && S.whaleActions && S.whaleActions.length) {
+      try {
+        var probe = document.createElement('video');
+        var canVp9 = !!(probe.canPlayType && probe.canPlayType('video/webm; codecs="vp9"'));
+        var ua = navigator.userAgent || '';
+        var isSafariOnly = /AppleWebKit/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/.test(ua);
+        whaleAnimated = canVp9 && !isSafariOnly && location.protocol !== 'file:';
+      } catch (e) { whaleAnimated = false; }
+    }
+    whaleRig = S.createWhaleRig({
+      scene: scene, still: S.whaleStill, stillMeta: S.whaleStillMeta,
+      actions: S.whaleActions, animated: whaleAnimated,
+      x: lm.x, y: wy + 0.03, z: lm.z
+    });
+    whale = whaleRig.placeholderSprite;
+    S.whaleRig = whaleRig;
+    S.whaleAnimated = whaleAnimated;
     player.x = lm.x; player.z = lm.z; player.visY = wy;
 
+    // 地上的柔和影子跟着立牌一起放大（原来 1.35 × 0.62）
     var shadowTex = makeBlobShadow();
     whaleBlob = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.35, 0.62),
+      new THREE.PlaneGeometry(2.6, 1.17),
       new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.55, fog: false })
     );
     whaleBlob.rotation.x = -Math.PI / 2;
     whaleBlob.position.set(lm.x, wy + 0.05, lm.z - 0.02);
     whaleBlob.renderOrder = 3;
     scene.add(whaleBlob);
-
-    // 往左走的时候换一张镜像贴图，看起来是朝着路走而不是倒着飘
-    var mirrorImg = new Image();
-    mirrorImg.onload = function () {
-      try {
-        var mc = document.createElement('canvas');
-        mc.width = mirrorImg.naturalWidth || mirrorImg.width;
-        mc.height = mirrorImg.naturalHeight || mirrorImg.height;
-        var mctx = mc.getContext('2d');
-        mctx.translate(mc.width, 0);
-        mctx.scale(-1, 1);
-        mctx.drawImage(mirrorImg, 0, 0);
-        mirrorTex = new THREE.CanvasTexture(mc);
-        mirrorTex.needsUpdate = true;
-      } catch (e) { /* 镜像没做成也不影响走路，只是不翻面 */ }
-    };
-    mirrorImg.src = S.whaleStill;
   }
 
   function makeBlobShadow() {
@@ -156,7 +160,7 @@
   var marker = null;
   if (S.Walk) {
     marker = new THREE.Mesh(
-      new THREE.RingGeometry(0.28, 0.38, 32),
+      new THREE.RingGeometry(0.55, 0.72, 32),
       new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1a6'), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false })
     );
     marker.rotation.x = -Math.PI / 2;
@@ -168,8 +172,8 @@
   // ---------- 镜头：高处的沙盘视角，可以拖、可以缩放、可以平移、也可以跟着鱼鱼 ----------
   // 落地后默认视角比原来稍低、稍远一点：能同时看到整座小岛、流到草甸里的两条溪和外围林带。
   var HOME = { x: 0, y: 0.4, z: 1.0, yaw: -0.035, pitch: 0.72, zoom: 1.12 };
-  var ZOOM_MIN = 0.115, ZOOM_MAX = 1.55;      // 0.115 × 80 ≈ 9.2 个单位的最近机位；拉远可到约 124 个单位看雾带
-  var YAW_LIMIT = 1.15, PITCH_MIN = 0.46, PITCH_MAX = 1.30;
+  var ZOOM_MIN = 0.19, ZOOM_MAX = 1.55;       // 树冠放大抬高后，最近机位放到约 15 个单位，镜头不会钻进树冠里看穿模
+  var YAW_LIMIT = 1.15, PITCH_MIN = 0.50, PITCH_MAX = 1.30;
   var FOLLOW_ZOOM = 0.42;                      // 点“跟随鱼鱼”时，如果还离得很远，就顺便拉近到这个距离
   var view = {
     target: new THREE.Vector3(HOME.x, HOME.y, HOME.z),
@@ -243,7 +247,7 @@
       var followZoom = FOLLOW_ZOOM / Math.max(1, view.fit);
       if (view.goalZoom > followZoom) view.goalZoom = followZoom;
       var fy = S.Walk.surfaceHeight(player.x, player.z);
-      view.goalTarget.set(player.x, fy + 1.0, player.z);
+      view.goalTarget.set(player.x, fy + 2.1, player.z);
     }
     updateFollowUI();
     markInteracted();
@@ -275,12 +279,20 @@
     var gz = view.goalTarget.z - rz * dx * wpp + fz * dy * wpp;
     gx = S.clamp(gx, -panMin, panMin); gz = S.clamp(gz, -panMin, panMin);
     view.goalTarget.x = gx; view.goalTarget.z = gz;
-    view.goalTarget.y = Math.max(0.4, S.Walk.surfaceHeight(gx, gz) + 0.55);
+    view.goalTarget.y = Math.max(0.4, S.Walk.surfaceHeight(gx, gz) + 1.6);
   }
 
   // ---------- 点地面 → 找路 → 让鱼鱼走过去 ----------
   var raycaster = new THREE.Raycaster();
   var ndc = new THREE.Vector2();
+
+  function whaleHitAt(clientX, clientY) {
+    if (!whaleRig) return false;
+    var rect = canvas.getBoundingClientRect();
+    ndc.set(((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return whaleRig.hitTest(raycaster);
+  }
 
   function beginMove(tx, tz) {
     if (!S.Walk || !whale) return { ok: false, reason: 'not-ready' };
@@ -315,6 +327,12 @@
     var rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
+    // 点中鱼鱼本人 → 展开大看板娘；点别处还是照旧走过去
+    if (whaleRig && whaleRig.hitTest(raycaster)) {
+      S.lastTap = { hit: true, whale: true };
+      if (S.whaleShow) S.whaleShow.open();
+      return;
+    }
     var hits = raycaster.intersectObjects(pickables, true).filter(function (h) { return h.object && h.object.isMesh && h.object.visible !== false; });
     if (!hits.length) {
       S.lastTap = { hit: false };
@@ -336,6 +354,7 @@
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   canvas.addEventListener('pointerdown', function (e) {
     if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+    canvas.style.cursor = '';
     // 右键 / Shift+左键：平移镜头
     if ((e.pointerType === 'mouse' && e.button === 2) || (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey)) {
       panId = e.pointerId; panX = e.clientX; panY = e.clientY;
@@ -366,6 +385,11 @@
       panBy(pdx, pdy);
       return;
     }
+    if (pointers.size === 0) {
+      // 只是鼠标滑过：经过鱼鱼时变成手型，提示她可以点
+      canvas.style.cursor = whaleHitAt(e.clientX, e.clientY) ? 'pointer' : '';
+      return;
+    }
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (downInfo && downInfo.id === e.pointerId) {
@@ -384,6 +408,7 @@
     view.goalYaw = S.clamp(view.goalYaw - dx * 0.0042, -YAW_LIMIT, YAW_LIMIT);
     view.goalPitch = S.clamp(view.goalPitch + dy * 0.0036, PITCH_MIN, PITCH_MAX);
   });
+  canvas.addEventListener('pointerleave', function () { canvas.style.cursor = ''; });
   function endPointer(e) {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
@@ -439,6 +464,10 @@
   window.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var k = e.key;
+    if (S.whaleShow && S.whaleShow.isOpen()) {
+      if (k === 'Escape') S.whaleShow.close();
+      return;
+    }
     if (k === 'r' || k === 'R' || k === 'Home') resetView();
     else if (k === 'f' || k === 'F') setFollowing(!view.following);
     else if (k === '+' || k === '=') zoomBy(1 / 1.25);
@@ -453,6 +482,12 @@
     camera.updateProjectionMatrix();
     computeFit();
   });
+
+  // ---------- 点鱼鱼 → 屏幕右边展开长大版看板娘 ----------
+  // 透明整屏点击层（无底板、无模糊、不动镜头），逻辑与气泡/星光粒子都在 grown-show.js 里。
+  var grownShow = S.setupGrownShow ? S.setupGrownShow({ reducedMotion: reducedMotion }) : null;
+  S.grownShow = grownShow;
+  S.whaleShow = grownShow || { open: function () {}, close: function () {}, isOpen: function () { return false; } };
 
   // 给实拍/自动化测试用的投影小工具：世界坐标 → 屏幕像素
   S.worldToScreen = function (x, y, z) {
@@ -470,8 +505,6 @@
   S.zoomBy = zoomBy;
 
   // ---------- 鱼鱼每帧的动作：沿路线走路、贴地、过桥、上石台 ----------
-  var reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
   function updatePlayer(dt, elapsed) {
     if (!whale) return;
     var gy = S.Walk.surfaceHeight(player.x, player.z);
@@ -508,13 +541,8 @@
     } else {
       hop = Math.sin(elapsed * 1.7) * 0.035;
     }
-    whale.position.set(player.x, player.visY + 0.03 + hop, player.z);
-    if (whaleMat) {
-      // 往左走换成镜像贴图，朝右走用原图
-      var wantMap = (player.moving && player.dir < 0) ? mirrorTex : whaleBaseTex;
-      if (wantMap && whaleMat.map !== wantMap) { whaleMat.map = wantMap; whaleMat.needsUpdate = true; }
-      whaleMat.rotation = player.moving ? Math.sin(elapsed * 9.2) * 0.035 : 0;
-    }
+    // 静态首帧、正在淡入淡出的两段动作一起摆到脚下；往左走时整块镜像
+    if (whaleRig) whaleRig.layout(player.x, player.visY + 0.03 + hop, player.z, player.dir, player.moving, elapsed);
     if (whaleBlob) {
       whaleBlob.position.set(player.x, gy + 0.05, player.z - 0.02);
       var bs = 1 - Math.min(0.16, hop * 0.9);
@@ -543,7 +571,7 @@
     var k = 1 - Math.exp(-dt * 7.5);
     if (view.following && whale && S.Walk) {
       var fy = S.Walk.surfaceHeight(player.x, player.z);
-      view.goalTarget.set(player.x, fy + 1.0, player.z);
+      view.goalTarget.set(player.x, fy + 2.1, player.z);
     }
     view.yaw += (view.goalYaw - view.yaw) * k;
     view.pitch += (view.goalPitch - view.pitch) * k;
@@ -558,6 +586,7 @@
     view.yaw = savedYaw;
 
     updatePlayer(dt, elapsed);
+    if (whaleRig) whaleRig.update(dt, elapsed);
     S.Sky.update(skyGroup, elapsed);
     if (S.Water) S.Water.update(elapsed);
     if (S.Vegetation && S.Vegetation.update) S.Vegetation.update(elapsed, dt);

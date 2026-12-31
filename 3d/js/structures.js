@@ -80,7 +80,8 @@
         var t = k / (n - 1);
         // 两头收窄，中间宽一点，边缘略微不规整
         var endTaper = 0.78 + 0.22 * Math.min(1, Math.sin(Math.min(1, t * 1.05) * Math.PI) * 2.4);
-        var hw = p.width * 0.5 * endTaper * (0.9 + 0.16 * S.noise2(k * 0.33 + 3.1, p.x || 1.7, 4.2));
+        // 路也跟着放大 1.6 倍：4.2 的鱼鱼走在原来的小细路上会像走钢丝
+        var hw = p.width * 0.5 * 1.6 * endTaper * (0.9 + 0.16 * S.noise2(k * 0.33 + 3.1, p.x || 1.7, 4.2));
         for (var side = 0; side < 2; side++) {
           var sgn = side === 0 ? 1 : -1;
           var px = pts[k][0] + nx * hw * sgn, pz = pts[k][1] + nz * hw * sgn;
@@ -114,8 +115,14 @@
   // =========================================================
   //  小木桥
   // =========================================================
+  // 看板娘放大到 4.2 之后，桥也按 2.2 倍重做：桥面宽 4.4（四座能走的桥），木板、纵梁、立柱、扶手全部加粗加高。
+  // 桥底离地的拱高和 walk.js 里的 BRIDGE_ARCH 必须是同一个数。
+  var BRIDGE_SCALE = 2.2;
+  var BRIDGE_ARCH = 0.30;
   function buildBridge(b, acc) {
     var L = b.length, W = b.width;
+    var small = !!b.decorative;                 // 月池小桥：只做装饰，按 2.2 倍造型但仍是小桥
+    var vs = small ? 0.62 : 1;                  // 竖向/板厚用的比例（装饰小桥原本就小一号）
     var cosr = Math.cos(b.rot), sinr = Math.sin(b.rot);
     // 两端落点的地形高度
     var e0 = S.land.heightAt(b.x - cosr * L * 0.5, b.z - sinr * L * 0.5);
@@ -123,64 +130,79 @@
     var yA = e0 + 0.09, yB = e1 + 0.09;
     if (b.name === '月池小桥') { yA = e0 + 0.07; yB = S.MAP.landmarks.moonIsland.top - 0.015; }
     var root = mat(b.x, 0, b.z, 0, -b.rot, 0, 1, 1, 1);
-    function deckY(tLocal) { return S.lerp(yA, yB, tLocal) + 0.15 * Math.sin(PI * tLocal); }   // tLocal 0..1 沿桥长
+    function deckY(tLocal) { return S.lerp(yA, yB, tLocal) + BRIDGE_ARCH * Math.sin(PI * tLocal); }   // tLocal 0..1 沿桥长
     var woodA = C('#c18c60'), woodB = C('#a97450'), woodC = C('#d5a474');
     var rng = S.mulberry32(300 + Math.round(b.x * 17) + Math.round(b.z * 3));
 
-    // 桥面板
-    var planks = Math.round(L / 0.215);
+    // 桥面板：板宽 0.40、厚 0.12、板间留一道细缝
+    var pitch = 0.43 * (small ? 0.72 : 1);
+    var planks = Math.max(3, Math.round(L / pitch));
     for (var i = 0; i < planks; i++) {
       var t = (i + 0.5) / planks;
       var lx = (t - 0.5) * L;
       var y = deckY(t);
       var tilt = Math.atan2((deckY(Math.min(1, t + 0.06)) - deckY(Math.max(0, t - 0.06))), (Math.min(1, t + 0.06) - Math.max(0, t - 0.06)) * L);
       var col = [woodA, woodB, woodC][i % 3];
-      var m = mul(root, mat(lx, y, 0, 0, (rng() - 0.5) * 0.04, tilt, 0.185, 0.055, W * (0.94 + 0.08 * rng())));
+      var m = mul(root, mat(lx, y, 0, 0, (rng() - 0.5) * 0.03, tilt, 0.40 * (small ? 0.5 : 1), 0.12 * vs, W * (0.965 + 0.05 * rng())));
       acc.addColored(G_BOX, m, function (lx2, ly2, lz2, nx, ny, nz) {
         var c = colorRamp(col, ly2);
         // 木纹：沿板长方向几道浅深
-        var g = 0.93 + 0.09 * Math.sin(lx2 * 9.0 + Math.sin(lz2 * 7.0 + lx2 * 17.0));
+        var g = 0.93 + 0.09 * Math.sin(lx2 * 6.0 + Math.sin(lz2 * 5.0 + lx2 * 11.0));
         return shade(c, g);
       });
     }
-    // 两根纵梁（桥板下面）
+    // 三根纵梁（桥板下面：两边各一根，中间再加一根托住宽桥面）
     var segs = 6;
     for (var s = 0; s < segs; s++) {
       var t0 = s / segs, t1 = (s + 1) / segs;
-      var xm = (t0 + t1 - 1) * L * 0.5, ym = (deckY(t0) + deckY(t1)) / 2 - 0.055;
+      var xm = (t0 + t1 - 1) * L * 0.5, ym = (deckY(t0) + deckY(t1)) / 2 - 0.115 * vs;
       var ang = Math.atan2(deckY(t1) - deckY(t0), (t1 - t0) * L);
       var len = Math.hypot((t1 - t0) * L, deckY(t1) - deckY(t0)) + 0.02;
-      [-1, 1].forEach(function (side) {
-        var m = mul(root, mat(xm, ym, side * W * 0.33, 0, 0, ang, len, 0.09, 0.085));
+      [-1, 0, 1].forEach(function (side) {
+        var m = mul(root, mat(xm, ym, side * W * 0.31, 0, 0, ang, len, 0.22 * vs, 0.18 * vs));
         acc.addColored(G_BOX, m, shade(C('#8b5c44'), 0.95));
       });
     }
     // 栏杆：两侧立柱 + 扶手
-    var postsN = Math.max(2, Math.round(L / 1.05) + 1);
+    var postH = 2.2 * (small ? 0.62 : 1);
+    var postsN = Math.max(2, Math.round(L / (1.55)) + 1);
     [-1, 1].forEach(function (side) {
-      var zz = side * W * 0.455;
+      var zz = side * W * 0.465;
       var prev = null;
       for (var p = 0; p < postsN; p++) {
         var tp = p / (postsN - 1);
-        var xp = (tp - 0.5) * (L - 0.1);
-        var topY = deckY(tp) + 0.04;
-        var ph = 0.62;
-        var mp = mul(root, mat(xp, topY + ph * 0.5, zz, 0, 0, 0, 0.058, ph, 0.058));
+        var xp = (tp - 0.5) * (L - 0.30);
+        var topY = deckY(tp) + 0.06;
+        var ph = postH;
+        var mp = mul(root, mat(xp, topY + ph * 0.5, zz, 0, 0, 0, 0.155 * (small ? 0.62 : 1), ph, 0.155 * (small ? 0.62 : 1)));
         acc.addColored(G_CYL8, mp, function (lx, ly) { return mix(C('#a8704c'), C('#d19c6f'), S.clamp(ly + 0.5, 0, 1) * 0.6); });
         // 柱顶小圆帽
-        var capm = mul(root, mat(xp, topY + ph + 0.025, zz, 0, 0, 0, 0.085, 0.06, 0.085));
+        var capm = mul(root, mat(xp, topY + ph + 0.07, zz, 0, 0, 0, 0.20 * (small ? 0.62 : 1), 0.15 * (small ? 0.62 : 1), 0.20 * (small ? 0.62 : 1)));
         acc.addColored(G_SPHERE, capm, shade(C('#e0b382'), 1.0));
         if (prev) {
           // 扶手
-          var my = (prev.y + topY + ph - 0.14) / 2;
+          var my = (prev.y + topY) / 2 + ph - 0.42 * (small ? 0.62 : 1);
           var mx2 = (prev.x + xp) / 2;
           var ml = Math.hypot(xp - prev.x, topY - prev.y);
           var rz = Math.atan2(topY - prev.y, xp - prev.x);
-          var mr = mul(root, mat(mx2, my, zz, 0, 0, rz, ml + 0.04, 0.062, 0.06));
+          var mr = mul(root, mat(mx2, my, zz, 0, 0, rz, ml + 0.05, 0.15 * (small ? 0.62 : 1), 0.14 * (small ? 0.62 : 1)));
           acc.addColored(G_BOX, mr, function (lx, ly) { return mix(C('#bb855c'), C('#e4b787'), S.clamp(ly + 0.5, 0, 1) * 0.55 + 0.15); });
+          // 下横档（靠近脚边），让栏杆不显得空
+          var my2 = (prev.y + topY) / 2 + ph * 0.38;
+          var mr2 = mul(root, mat(mx2, my2, zz, 0, 0, rz, ml + 0.03, 0.085 * (small ? 0.62 : 1), 0.085 * (small ? 0.62 : 1)));
+          acc.addColored(G_BOX, mr2, function (lx, ly) { return mix(C('#a97450'), C('#cfa071'), S.clamp(ly + 0.5, 0, 1) * 0.5 + 0.2); });
         }
         prev = { x: xp, y: topY };
       }
+    });
+    // 两端的斜撑木墩：把桥头稳稳压在两岸的土里（不挡桥面，只在桥板下）
+    [-1, 1].forEach(function (side) {
+      var xe = side * (L * 0.5 - 0.22);
+      var ye = deckY(side < 0 ? 0.05 : 0.95) - 0.02;
+      [-1, 1].forEach(function (zzs) {
+        var m = mul(root, mat(xe, ye - 0.32 * vs, zzs * W * 0.33, 0, 0, 0, 0.26 * vs, 0.62 * vs, 0.26 * vs));
+        acc.addColored(G_BOX, m, shade(C('#7d533f'), 0.95));
+      });
     });
     return { yA: yA, yB: yB };
   }
@@ -259,24 +281,25 @@
 
   function buildMoonIsland(acc) {
     var mi = S.MAP.landmarks.moonIsland;
+    var MS = mi.r / 1.42;                        // 月池小岛放大后的比例（花纹、树池、土面一起放大）
     var topBase = mi.top - 0.055;               // 石台基座顶面，比花纹低一截
     var h = topBase - 0.96;                     // 从水底一直砌到水面之上
-    var baseGeo = nonIdx(new THREE.CylinderGeometry(mi.r, mi.r + 0.1, h, 40, 3));
+    var baseGeo = nonIdx(new THREE.CylinderGeometry(mi.r, mi.r + 0.1 * MS, h, 40, 3));
     acc.addColored(baseGeo, mat(mi.x, topBase - h / 2, mi.z, 0, 0, 0, 1, 1, 1), function (lx, ly) {
       var c = mix(STONE.sideDark, STONE.side, S.clamp(ly / h + 0.5, 0, 1));
       // 水线附近加一点湿湿的暗色
       return shade(c, 0.86 + 0.16 * S.clamp(ly / h + 0.5, 0, 1));
     });
-    addStoneRing(acc, mi.x, mi.top, mi.z, mi.r - 0.24, mi.r + 0.015, STONE.light, 0, PI * 2, 0.012, 44);
-    addStoneRing(acc, mi.x, mi.top, mi.z, mi.r - 0.5, mi.r - 0.26, STONE.mid, 0, PI * 2, 0.022, 44);
-    addStoneRing(acc, mi.x, mi.top, mi.z, 0.72, mi.r - 0.52, STONE.pale, 0, PI * 2, 0.018, 40);
+    addStoneRing(acc, mi.x, mi.top, mi.z, mi.r - 0.24 * MS, mi.r + 0.015, STONE.light, 0, PI * 2, 0.012, 44);
+    addStoneRing(acc, mi.x, mi.top, mi.z, mi.r - 0.5 * MS, mi.r - 0.26 * MS, STONE.mid, 0, PI * 2, 0.022, 44);
+    addStoneRing(acc, mi.x, mi.top, mi.z, 0.72 * MS, mi.r - 0.52 * MS, STONE.pale, 0, PI * 2, 0.018, 40);
     for (var i = 0; i < 10; i++) {
-      addStoneRing(acc, mi.x, mi.top, mi.z, 0.72, mi.r - 0.55, i % 2 ? STONE.light : STONE.mid, i / 10 * PI * 2, PI / 10, 0.032 + (i % 2) * 0.008, 10);
+      addStoneRing(acc, mi.x, mi.top, mi.z, 0.72 * MS, mi.r - 0.55 * MS, i % 2 ? STONE.light : STONE.mid, i / 10 * PI * 2, PI / 10, 0.032 + (i % 2) * 0.008, 10);
     }
     // 树池：一圈暖土 + 石头边
-    addStoneRing(acc, mi.x, mi.top, mi.z, 0.46, 0.72, STONE.light, 0, PI * 2, 0.058, 28);
-    var soil = new THREE.CylinderGeometry(0.47, 0.47, 0.045, 24);
-    acc.addColored(nonIdx(soil), mat(mi.x, mi.top + 0.068, mi.z, 0, 0, 0, 1, 1, 1), function (lx, ly, lz) {
+    addStoneRing(acc, mi.x, mi.top, mi.z, 0.46 * MS, 0.72 * MS, STONE.light, 0, PI * 2, 0.058 * MS, 28);
+    var soil = new THREE.CylinderGeometry(0.47 * MS, 0.47 * MS, 0.045 * MS, 24);
+    acc.addColored(nonIdx(soil), mat(mi.x, mi.top + 0.047 * MS, mi.z, 0, 0, 0, 1, 1, 1), function (lx, ly, lz) {
       return mix(C('#8a5a3c'), C('#6e4630'), S.noise2(lx * 8, lz * 8, 2.0));
     });
   }
@@ -287,7 +310,8 @@
   function buildCottage(acc, glow, group) {
     var lm = S.MAP.landmarks.cottage;
     var y0 = S.land.heightAt(lm.x, lm.z) - 0.05;
-    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 1, 1, 1);
+    // 整栋小屋放大 2.2 倍：所有部件都挂在 root 上，一道缩放全部跟上（门、窗、烟囱、花箱都同步）
+    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 2.2, 2.2, 2.2);
     var W = 3.3, D = 2.5, wallH = 1.78, plinthH = 0.34;
     var wallTop = plinthH + wallH;
     var ridgeY = wallTop + 1.18;
@@ -314,9 +338,11 @@
       c = mix(c, creamHi, S.smoothstep(0.65, 1.0, t) * 0.45);
       return shade(c, 0.96 + 0.05 * S.noise2(lx * 4 + lz * 9, ly * 3, 3.1));
     });
-    // 山墙三角（前后）
-    function gable(zSide) {
-      var p0 = [-D / 2, wallTop, zSide * D / 2], p1 = [D / 2, wallTop, zSide * D / 2], p2 = [0, ridgeY - 0.02, zSide * D / 2];
+    // 山墙三角：屋脊沿 X 方向，所以三角山墙在左右两侧（x = ±W/2），底边沿 z 从 -D/2 到 D/2。
+    // 旧版误把 D/2 当成宽、又把山墙放在前后墙面上，结果三角从屋脊戳出前坡，正面看是一块灰三角——这次一并修掉。
+    function gable(xSide) {
+      var gx = xSide * W / 2;
+      var p0 = [gx, wallTop, -D / 2], p1 = [gx, wallTop, D / 2], p2 = [gx, ridgeY - 0.02, 0];
       var v0 = new THREE.Vector3().fromArray(p0).applyMatrix4(root);
       var v1 = new THREE.Vector3().fromArray(p1).applyMatrix4(root);
       var v2 = new THREE.Vector3().fromArray(p2).applyMatrix4(root);
@@ -493,7 +519,8 @@
   function buildWindmill(acc, glow, group) {
     var lm = S.MAP.landmarks.windmill;
     var y0 = S.land.heightAt(lm.x, lm.z) - 0.08;
-    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 1, 1, 1);
+    // 风车整体放大 2.2 倍（塔身、走廊、门窗、帽顶都在 root 上）；帆是独立 Group，另外按同一比例放大
+    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 2.2, 2.2, 2.2);
     var wallA = C('#fff0d4'), wallB = C('#efd7b5'), wallC = C('#fff9ea');
 
     // 石基
@@ -607,6 +634,7 @@
     sailAcc.addColored(G_SPHERE, mat(0, 0, 0.17, 0, 0, 0, 0.1, 0.1, 0.09), C('#ffd873'));
     var sailMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     var sailsMesh = sailAcc.mesh(sailMat, 'windmillSails', true, true);
+    sailsMesh.scale.set(2.2, 2.2, 2.2);
     sails.add(sailsMesh);
     group.add(sails);
     B._sails = sails;
@@ -633,7 +661,7 @@
   function buildMailbox(acc) {
     var lm = S.MAP.landmarks.mailbox;
     var y0 = S.land.heightAt(lm.x, lm.z) - 0.03;
-    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 1, 1, 1);
+    var root = mat(lm.x, y0, lm.z, 0, lm.rot, 0, 2.2, 2.2, 2.2);
     // 木桩
     acc.addColored(G_BOX, mul(root, mat(0, 0.48, 0, 0, 0, 0.03, 0.12, 0.96, 0.12)), function (lx, ly) { return mix(C('#7a4f3e'), C('#b17d5a'), S.clamp(ly + 0.5, 0, 1)); });
     // 红色箱体
@@ -660,7 +688,7 @@
     // 樱花台地边，朝着草甸
     var bx = -8.35, bz = 11.62;
     var by = S.land.heightAt(bx, bz) - 0.02;
-    var root = mat(bx, by, bz, 0, 0.12, 0, 1, 1, 1);
+    var root = mat(bx, by, bz, 0, 0.12, 0, 2.2, 2.2, 2.2);
     var woodA = C('#b07a55'), woodB = C('#d6a274'), woodC = C('#8e5f45');
     // 座板（三条）
     for (var i = 0; i < 3; i++) {
@@ -742,8 +770,10 @@
       wl.rotation.x = -PI / 2 + 0.5; wr.rotation.x = -PI / 2 + 0.5;
       var wlG = new THREE.Group(); wlG.add(wl); var wrG = new THREE.Group(); wrG.add(wr);
       bg.add(wlG); bg.add(wrG);
-      bg.position.set(s[0], S.land.heightAt(s[0], s[1]) + 1.15, s[1]);
-      bg.userData = { cx: s[0], cz: s[1], cy: S.land.heightAt(s[0], s[1]) + 1.1, phase: idx * 1.37, wl: wlG, wr: wrG };
+      // 蝴蝶也跟着放大 2 倍，颜色和光点不能比大花还小
+      bg.scale.set(2.0, 2.0, 2.0);
+      bg.position.set(s[0], S.land.heightAt(s[0], s[1]) + 1.15 * 2.0, s[1]);
+      bg.userData = { cx: s[0], cz: s[1], cy: S.land.heightAt(s[0], s[1]) + 1.1 * 2.0, phase: idx * 1.37, wl: wlG, wr: wrG };
       bGroup.add(bg); butterflies.push(bg);
     });
     group.add(bGroup);
@@ -766,24 +796,26 @@
 
   // ---------- 每帧更新：风车转、烟飘、蝴蝶飞 ----------
   B.update = function (time, dt) {
-    if (B._sails) B._sails.rotation.z = -time * 0.42;
+    if (B._sails) B._sails.rotation.z = -time * 0.26;
     if (B._smokes && B._smokeTop) {
       var top = B._smokeTop;
+      var SK = 2.2;
       B._smokes.forEach(function (sp) {
         var s = (time * 0.115 + sp.userData.phase) % 1;
-        sp.position.set(top.x + s * 0.55 + Math.sin(s * 7.5 + sp.userData.phase * 9.0) * 0.22, top.y + s * 1.75, top.z + s * 0.2 + Math.cos(s * 6.0 + sp.userData.phase * 5.0) * 0.12);
-        var sc = 0.28 + s * 1.05;
+        sp.position.set(top.x + s * 0.55 * SK + Math.sin(s * 7.5 + sp.userData.phase * 9.0) * 0.22 * SK, top.y + s * 1.75 * SK, top.z + s * 0.2 * SK + Math.cos(s * 6.0 + sp.userData.phase * 5.0) * 0.12 * SK);
+        var sc = (0.28 + s * 1.05) * SK;
         sp.scale.set(sc, sc, 1);
         sp.material.opacity = Math.sin(Math.min(1, s * 1.15) * PI) * 0.42;
         sp.material.rotation = s * 1.2 + sp.userData.phase * 3.0;
       });
     }
     if (B._butterflies) {
+      var BK = 2.0;
       B._butterflies.forEach(function (b) {
         var u = b.userData;
-        b.position.x = u.cx + Math.sin(time * 0.7 + u.phase) * 0.55 + Math.sin(time * 1.9 + u.phase * 2.0) * 0.14;
-        b.position.z = u.cz + Math.cos(time * 0.55 + u.phase * 1.3) * 0.5;
-        b.position.y = u.cy + Math.sin(time * 1.3 + u.phase) * 0.22;
+        b.position.x = u.cx + Math.sin(time * 0.7 + u.phase) * 0.55 * BK + Math.sin(time * 1.9 + u.phase * 2.0) * 0.14 * BK;
+        b.position.z = u.cz + Math.cos(time * 0.55 + u.phase * 1.3) * 0.5 * BK;
+        b.position.y = u.cy + Math.sin(time * 1.3 + u.phase) * 0.22 * BK;
         var flap = 0.35 + 0.75 * Math.abs(Math.sin(time * 11.0 + u.phase));
         u.wl.rotation.y = flap; u.wr.rotation.y = -flap;
       });

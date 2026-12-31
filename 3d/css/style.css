@@ -285,3 +285,118 @@ button.pill--follow.is-on .follow__dot {
   button.pill--follow.is-on .follow__dot { animation: none; }
   .zoombtn, button.pill--follow, .toast { transition: none; }
 }
+
+/* ---------------------------------------------------------
+   鱼鱼的动作视频：播放用的 <video> 藏在画面外，只给 WebGL 当贴图
+   --------------------------------------------------------- */
+.whale-action-video {
+  position: fixed;
+  left: -24px;
+  bottom: -24px;
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---------------------------------------------------------
+   点中鱼鱼 → 长大版看板娘立在屏幕右边
+   整屏只是一层透明点击层：没有底板、没有模糊，小岛原样露在后面。
+   --------------------------------------------------------- */
+.grown {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  outline: none;
+  transition: opacity .26s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.grown[hidden] { display: none; }
+.grown.is-visible { opacity: 1; }
+
+/* 立绘贴在右下角，按屏幕高度撑满（源图 720×1280） */
+.grown__figure {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  aspect-ratio: 720 / 1280;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(14px) scale(.985);
+  transform-origin: 100% 100%;
+  transition: transform .5s cubic-bezier(.2, .86, .25, 1), opacity .34s ease;
+  will-change: transform, opacity;
+}
+.grown.is-visible .grown__figure { opacity: 1; transform: none; }
+.grown__still,
+.grown__video,
+.grown__fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.grown__still,
+.grown__video {
+  object-fit: contain;
+  object-position: 50% 100%;
+  background: transparent;
+  filter: drop-shadow(0 16px 26px rgba(12, 40, 78, .20));
+}
+.grown__video { opacity: 0; transition: opacity .28s ease; }
+.grown__figure.is-video .grown__video { opacity: 1; }
+.grown__figure.is-video .grown__still { visibility: hidden; }
+.grown__video[hidden],
+.grown__still[hidden] { display: none; }
+
+/* 她展开的时候，小岛的操作胶囊/缩放按钮先淡出（免得压在裙摆上、看着能点其实点不到）；
+   小岛本身、镜头、鱼鱼一丝不动，收回后照旧 */
+.hud, .zoomctl { transition: opacity .22s ease; }
+body.grown-open .hud,
+body.grown-open .zoomctl,
+body.grown-open .toast { opacity: 0 !important; pointer-events: none !important; }
+
+/* 第一次点开时在左下角轻轻提示一句，几秒后自己淡掉 */
+.grown__hint {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  margin: 0;
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: .04em;
+  line-height: 1.4;
+  text-shadow: 0 1px 3px rgba(10, 30, 60, .78), 0 0 12px rgba(10, 30, 60, .45);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .4s ease, transform .4s ease;
+  white-space: nowrap;
+}
+.grown.is-visible .grown__hint { opacity: .95; transform: none; transition-delay: .45s; }
+.grown.is-visible.is-hint-gone .grown__hint { opacity: 0; transition-delay: 0s; }
+
+/* 比 9:16 更窄的竖屏（手机）：改成按屏幕宽度撑满，整只立绘都留在画面里，脚仍踩底边 */
+@media (max-aspect-ratio: 9 / 16) {
+  .grown__figure { height: auto; width: 100vw; }
+  .grown__hint { left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 72px)); transform: translate(-50%, 6px); }
+  .grown.is-visible .grown__hint { transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grown, .grown__figure, .grown__video, .grown__hint, .hud, .zoomctl { transition: none !important; }
+}
